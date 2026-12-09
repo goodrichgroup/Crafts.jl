@@ -36,7 +36,7 @@ function twistcorrection(poly::Polyform, bond)
         "sites ($p1, $s1) and ($p2, $s2) are bonded but their frames match no admissible twist " *
         "of the $ntwists this bond allows, so the bonded configuration is not a minimum"))
 
-    return Roly.standard_rotation(F, Val(D), t, ntwists) * inv(Roly.standard_rotation(F, Val(D)))
+    return Roly.standard_rotation(F, Val(D), t) * inv(Roly.standard_rotation(F, Val(D)))
 end
 
 """

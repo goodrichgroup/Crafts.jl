@@ -111,6 +111,23 @@
         @test contactexcess(elsewhere) ≈ 2k * tr(elsewhere.Scc[1])
     end
 
+    # A square face bonds in any of four twists. The potential is written for twist 0, so each bond is
+    # turned back to it, and the bonded configuration is unstrained in every twist.
+    let cubes = BindingRules([1 1 1 1], PolyhedronParticleSpecies(Cube(); colors=fill(1, 6))),
+        rsp = RigidSpringPotential(0.5, 0.9; k=100.0)
+
+        for t in 0:3
+            dimer = Polyform(cubes, 1)
+            site, loc = first(Roly.collect_attachments(dimer))
+            @test !ismissing(Roly.raise!(dimer, site, loc, t))
+            ((p1, s1), (p2, s2)) = only(bonds(dimer))
+            b1 = bindingsite(dimer.particles[p1], cubes, s1)
+            b2 = bindingsite(dimer.particles[p2], cubes, s2)
+            @test Roly.twist(b1, b2) == Roly.BondTwist(t, 4)
+            @test map_potential(rsp, dimer)(zeros(6, 2)) ≈ 0 atol = 1e-12
+        end
+    end
+
     # A potential that cannot describe the rules it is handed is caught when the system is built,
     # rather than as an index or method error from inside a partition function.
     let rules2d = BindingRules([1 1 2 3], UnitTriangle)

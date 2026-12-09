@@ -23,7 +23,7 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Convex = "f65535da-76fb-5f13-bab9-19810c17039a"
 
 [sources]
-Roly = {rev = "v0.3.0", url = "https://github.com/goodrichgroup/Roly.jl.git"}
+Roly = {rev = "v0.4.0", url = "https://github.com/goodrichgroup/Roly.jl.git"}
 
 [extensions]
 CraftsConvexExt = "Convex"
@@ -34,6 +34,7 @@ Convex = "0.16"
 Graphs = "1.13"
 LinearAlgebra = "1"
 NautyGraphs = "0.7"
+Roly = "0.4"
 Rotations = "1.7"
 SparseArrays = "1"
 StaticArrays = "1.9"
