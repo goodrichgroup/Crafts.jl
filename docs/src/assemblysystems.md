@@ -110,7 +110,7 @@ To find out how many structures a rule set allows without paying for the enumera
 
 ```jldoctest asys
 julia> countstructures(asys)
-PolyformCount[n=6, exact, largest=3]
+PolyformCount[n=6, exact, maxsize=3, Complete]
 ```
 
 It returns an exact count when the search is cheap and a statistical estimate otherwise.
