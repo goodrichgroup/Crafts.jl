@@ -1,6 +1,6 @@
 name = "Crafts"
 uuid = "b2ff1c92-5c3b-499f-8ce1-93fd6946a36f"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Maximilian HUEBL <maximilian.huebl@ist.ac.at>"]
 
 [deps]
