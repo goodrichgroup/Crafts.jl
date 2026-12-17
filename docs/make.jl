@@ -10,12 +10,11 @@ makedocs(; sitename="Crafts.jl",
                                 prettyurls=get(ENV, "CI", nothing) == "true"),
          pages=["Home" => "index.md",
                 "Assembly systems" => "assemblysystems.md",
-                "Bond potentials" => "potentials.md",
+                "Entropy models" => "entropy.md",
                 "Equilibrium" => "equilibrium.md",
                 "Kinetics" => "kinetics.md",
                 "Stability" => "stability.md",
-                "Diffusion and rates" => "rates.md",
                 "Design" => "design.md",
-                "API reference" => "reference.md"])
+                "API reference" => "api.md"])
 
 deploydocs(; repo="github.com/goodrichgroup/Crafts.jl.git", devbranch="main")
