@@ -1,11 +1,23 @@
 # Stability
 
-Linearising the rate equations about equilibrium gives the modes the system relaxes through and the rates it relaxes at.
-All of this requires the network to be detailed balanced, and throws if it is not.
+```@meta
+CurrentModule = Crafts
+```
+
+Close to equilibrium, the rate equations of [Kinetics](kinetics.md) can be linearized.
+Writing ``\delta\rho = \rho - \rho^\mathrm{eq}`` for the deviation from the equilibrium densities, the linearized equations read
+
+```math
+\frac{d \, \delta\rho}{dt} = S \, \delta\rho ,
+```
+
+where the stability matrix ``S`` is the derivative of the right-hand side of the rate equations with respect to the densities, evaluated at equilibrium.
+Its eigenvectors are the modes through which the system relaxes, and the negatives of its eigenvalues are the corresponding relaxation rates.
+Every function on this page requires the reaction network to be in detailed balance, and throws an error otherwise.
 
 ## The stability matrix
 
-[`stabilitymatrix`](@ref) is the derivative of the rate equations with respect to the densities, evaluated at equilibrium:
+[`stabilitymatrix`](@ref) computes ``S`` at the equilibrium given by ``\xi``.
 
 ```jldoctest stab
 julia> using Crafts, Roly, LinearAlgebra
@@ -24,11 +36,10 @@ julia> size(S)
 (6, 6)
 ```
 
-Its eigenvalues are the relaxation rates.
-
-Two bases are available.
-[`DensityBasis`](@ref) is the default and works in the densities themselves.
-[`SymmetricBasis`](@ref) rescales by the square root of the equilibrium densities, which makes the matrix symmetric and its eigendecomposition real and orthogonal:
+The matrix can be expressed in two bases.
+[`DensityBasis`](@ref), the default, uses the densities themselves, in which ``S`` is in general not symmetric.
+[`SymmetricBasis`](@ref) rescales the densities by the square roots of their equilibrium values, ``\delta\rho \to D^{-1} \delta\rho`` with ``D = \mathrm{diag}(\sqrt{\rho^\mathrm{eq}})``.
+In this basis ``S`` is symmetric, so its eigenvalues are real and its eigenvectors orthogonal.
 
 ```jldoctest stab
 julia> Ssym = Symmetric(stabilitymatrix(net, ξ, SymmetricBasis()));
@@ -37,35 +48,37 @@ julia> issymmetric(Ssym)
 true
 ```
 
-Use that basis to look at the modes, since the density basis is not symmetric and its eigenvalues come back complex.
-Conserved quantities, one per species, show up as zero eigenvalues:
+The two matrices are related by the similarity transform ``D``, so they have the same eigenvalues, and an eigenvector ``v`` of the symmetric form corresponds to the eigenvector ``D v`` in the density basis.
+The symmetric basis is therefore the better choice for computing the modes.
+
+Each species contributes one conserved quantity, its total particle density, and each conserved quantity contributes a zero eigenvalue.
+The remaining eigenvalues are negative.
 
 ```jldoctest stab
 julia> count(<(-1e-8), eigvals(Ssym)) == nstructures(asys) - nspecies(asys)
 true
 ```
 
-The two are related by a similarity transform with `D = diagm(sqrt.(densities(asys, ξ)))`, so they share eigenvalues, and an eigenvector `v` of the symmetric form maps to `D * v`.
-
-In-place versions [`stabilitymatrix!`](@ref) and [`stabilityjacobian!`](@ref) write into an array you supply.
-A `scale` keyword multiplies the result.
+The in-place variants [`stabilitymatrix!`](@ref) and [`stabilityjacobian!`](@ref) write into a preallocated array, and the keyword `scale` multiplies the result by a constant.
 
 ## Correlation time
 
-[`correlationtime`](@ref) is the inverse of the slowest relaxation rate, which is the timescale the system takes to equilibrate:
+The slowest relaxation rate sets the time the system takes to equilibrate.
+[`correlationtime`](@ref) returns its inverse, the correlation time.
 
 ```jldoctest stab
 julia> round(correlationtime(net, ξ); digits=4)
 9.4087
 ```
 
-It counts one conserved quantity per species by default; pass `nconserved` if that is not right.
-It can also be applied to a matrix directly, in which case wrap it in `Symmetric` if it is one, since that route is both faster and more accurate.
-An equilibrium with no decaying modes returns `Inf`.
+By default it discards one zero eigenvalue per species, and the keyword `nconserved` changes that number.
+`correlationtime` can also be applied to a matrix directly.
+A symmetric matrix should then be wrapped in `Symmetric`, which is faster and more accurate.
+An equilibrium without decaying modes has an infinite correlation time.
 
 ## Derivatives
 
-[`stabilityjacobian`](@ref) differentiates the stability matrix with respect to `ξ`:
+[`stabilityjacobian`](@ref) returns the derivative of the stability matrix with respect to the entries of ``\xi``, as an array with one matrix slice per parameter.
 
 ```jldoctest stab
 julia> size(stabilityjacobian(net, ξ))
