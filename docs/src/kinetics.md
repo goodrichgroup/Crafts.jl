@@ -134,7 +134,11 @@ julia> size(θ)
 ```
 
 [`diffusiontensor`](@ref) inverts it about the center of diffusion of the cluster, and [`diffusionconstants`](@ref) returns the orientationally averaged translational and rotational diffusion constants.
-A polyform can be passed directly, in which case the radius of each sphere is the distance of the binding sites of its species from the particle center.
+A polyform can be passed directly, in which case each particle contributes one sphere at the origin of its frame.
+The radius of this sphere is the inradius of the species, the smallest distance of the contact plane of a binding site from the frame origin.
+Two bonded sites coincide, so the spheres of two bonded particles touch but do not overlap.
+A particle whose species is a `MetaParticleSpecies` contributes instead the spheres of the particles of the polyform that the species wraps, recursively if these are meta-particles themselves.
+The hydrodynamic model of a structure therefore depends only on the positions of its underlying particles.
 
 ```jldoctest kin
 julia> round.(diffusionconstants([[0.0, 0, 0], [1.2, 0, 0]], [0.5, 0.5]); sigdigits=5)

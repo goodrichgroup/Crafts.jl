@@ -70,10 +70,10 @@
 
     # The hydrodynamic radius is the inradius of each polygon, so bonded particles meet at contact
     # rather than interpenetrating as they would at the circumradius.
-    @test Crafts.sitedistance(UnitTriangle) ≈ 1 / (2sqrt(3))
-    @test Crafts.sitedistance(UnitSquare) ≈ 1 / 2
-    @test Crafts.sitedistance(UnitHexagon) ≈ sqrt(3) / 2
-    @test all(s -> Crafts.sitedistance(s) < Roly.bounding_radius(s), (UnitTriangle, UnitSquare, UnitHexagon))
+    @test Crafts.inradius(UnitTriangle) ≈ 1 / (2sqrt(3))
+    @test Crafts.inradius(UnitSquare) ≈ 1 / 2
+    @test Crafts.inradius(UnitHexagon) ≈ sqrt(3) / 2
+    @test all(s -> Crafts.inradius(s) < Roly.bounding_radius(s), (UnitTriangle, UnitSquare, UnitHexagon))
 
     systems = (BindingRules([1 3 2 3; 2 1 4 1; 2 2 3 2; 3 1 4 1], UnitTriangle),
                BindingRules([1 1 2 3; 2 1 3 3; 1 2 4 4; 2 2 5 4], UnitSquare),
@@ -84,13 +84,11 @@
 
         for rxn in net
             p = product(rxn)
-            xs, rs = Crafts.particlepositions(p), Crafts.particleradii(p)
-
             # every fragment must be a physically realisable rigid body
             for h in halves(rxn)
                 idx = Crafts.particlesat(p, h)
                 @test !isempty(idx)
-                @test isposdef(Symmetric(Crafts.frictiontensor(xs[idx], rs[idx])))
+                @test isposdef(Symmetric(Crafts.frictiontensor(Crafts.spheres(p, idx)...)))
             end
             # the halves partition the particles
             @test sort(vcat(Crafts.particlesat(p, halves(rxn)[1]),
@@ -133,24 +131,64 @@
         @test sort(vcat(Crafts.particlesat(p, halves(rxn)[1]),
                         Crafts.particlesat(p, halves(rxn)[2]))) == 1:nparticles(p)
     end
-
-    # A metaparticle can be placed in any of the poses that its symmetries relate, so the point at which
-    # it is modeled as a sphere must be fixed by every symmetry. Its pose origin, the first square, is not.
-    let c = Roly.rotationcenter(dimer), x = Crafts.speciescenter(MetaParticleSpecies(dimer))
-        @test length(Roly.rotationgroup(dimer)) == 2
-        @test all(Q -> c + Q * (x - c) ≈ x, Roly.rotationgroup(dimer))
-        @test !all(Q -> c + Q * (zero(x) - c) ≈ zero(x), Roly.rotationgroup(dimer))
-    end
-    # Two dimers of squares bonded end to end form a straight chain of four squares, whose centers are
-    # two square lengths apart, and two dimers bonded along their long sides are one square length apart.
-    let ds = [norm(-(Crafts.particlepositions(p)...)) for p in structures(metasys) if nparticles(p) == 2]
-        @test any(d -> d ≈ 2, ds)
-        @test any(d -> d ≈ 1, ds)
-        @test all(d -> any(≈(d), (1, sqrt(2), 2, sqrt(5 / 2))), ds)
-    end
     @test all(x -> isfinite(x) && x > 0, fwdrates(metanet))
     @test all(x -> isfinite(x) && x > 0, [smoluchowskirate(rxn) for rxn in metanet])
     @test isdetailedbalanced(metanet)
+
+    # Two spheres may touch but never overlap.
+    function nooverlap(p)
+        xs, rs = Crafts.spheres(p)
+        return all(norm(xs[a] - xs[b]) >= rs[a] + rs[b] - 1e-8 for a in eachindex(xs) for b in (a+1):length(xs))
+    end
+    cubes = BindingRules([1 1 1 1], PolyhedronParticleSpecies(Cube(); colors=fill(1, 6)))
+    @test Crafts.inradius(species(cubes, 1)) ≈ 1 / 2
+    for (rules, maxsize) in ((systems[1], 5), (systems[2], 5), (systems[3], 5), (cubes, 4), (metarules, 3))
+        @test all(nooverlap, structures(AssemblySystem(rules, EntropyModel(TreeLike()); maxsize, verbose=false)))
+    end
+
+    # A metaparticle is resolved into the spheres of its underlying particles, so a structure of dominoes
+    # diffuses like the structure of squares that occupies the same lattice sites.
+    function latticeform(xs)
+        pts = [round.(Int, x[1:2]) for x in xs]
+        forms = map(Iterators.product((1, -1), (false, true), 0:3)) do (s, t, k)
+            qs = map(pts) do (a, b)
+                a, b = t ? (b, a) : (a, b)
+                for _ in 1:k
+                    a, b = -b, a
+                end
+                return (s * a, b)
+            end
+            return sort([(a - minimum(first, qs), b - minimum(last, qs)) for (a, b) in qs])
+        end
+        return minimum(forms)
+    end
+    squaresys = AssemblySystem(squares, EntropyModel(TreeLike()); maxsize=6, verbose=false)
+    squareforms = Dict(latticeform(first(Crafts.spheres(p))) => p for p in structures(squaresys))
+    for p in structures(metasys)
+        xs, rs = Crafts.spheres(p)
+        @test length(xs) == 2nparticles(p)
+        @test all(≈(1 / 2), rs)
+        @test all(x -> isapprox(x, round.(x); atol=1e-8), xs)
+        @test all(length(first(Crafts.spheres(p, [i]))) == 2 for i in 1:nparticles(p))
+        @test collect(diffusionconstants(p)) ≈ collect(diffusionconstants(squareforms[latticeform(xs)]))
+    end
+
+    # The two fragments of every reaction partition the spheres of the product.
+    for rxn in metanet
+        p = product(rxn)
+        xs, _ = Crafts.spheres(p)
+        idxs = [Crafts.particlesat(p, h) for h in halves(rxn)]
+        xs1, xs2 = [first(Crafts.spheres(p, idx)) for idx in idxs]
+        @test sort(vcat(xs1, xs2)) == sort(xs)
+        @test length(xs1) == 2length(idxs[1]) && length(xs2) == 2length(idxs[2])
+    end
+
+    # Metaparticles nest, and a metaparticle of two dominoes resolves into four squares.
+    dominoes = first(filter(p -> nparticles(p) == 2, polygen(metarules; maxsize=2)))
+    nestedrules = BindingRules([MetaParticleSpecies(dominoes)])
+    _, rs = Crafts.spheres(Polyform(nestedrules, 1))
+    @test length(rs) == 4
+    @test all(≈(1 / 2), rs)
 
     # Wrapping each species as a one-particle metaparticle must reproduce the plain rates. Inert sites
     # have to stay exposed, otherwise contacts through them go unnoticed and extra structures appear.
