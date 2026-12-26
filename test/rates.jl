@@ -133,6 +133,21 @@
         @test sort(vcat(Crafts.particlesat(p, halves(rxn)[1]),
                         Crafts.particlesat(p, halves(rxn)[2]))) == 1:nparticles(p)
     end
+
+    # A metaparticle can be placed in any of the poses that its symmetries relate, so the point at which
+    # it is modeled as a sphere must be fixed by every symmetry. Its pose origin, the first square, is not.
+    let c = Roly.rotationcenter(dimer), x = Crafts.speciescenter(MetaParticleSpecies(dimer))
+        @test length(Roly.rotationgroup(dimer)) == 2
+        @test all(Q -> c + Q * (x - c) ≈ x, Roly.rotationgroup(dimer))
+        @test !all(Q -> c + Q * (zero(x) - c) ≈ zero(x), Roly.rotationgroup(dimer))
+    end
+    # Two dimers of squares bonded end to end form a straight chain of four squares, whose centers are
+    # two square lengths apart, and two dimers bonded along their long sides are one square length apart.
+    let ds = [norm(-(Crafts.particlepositions(p)...)) for p in structures(metasys) if nparticles(p) == 2]
+        @test any(d -> d ≈ 2, ds)
+        @test any(d -> d ≈ 1, ds)
+        @test all(d -> any(≈(d), (1, sqrt(2), 2, sqrt(5 / 2))), ds)
+    end
     @test all(x -> isfinite(x) && x > 0, fwdrates(metanet))
     @test all(x -> isfinite(x) && x > 0, [smoluchowskirate(rxn) for rxn in metanet])
     @test isdetailedbalanced(metanet)

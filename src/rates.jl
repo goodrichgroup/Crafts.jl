@@ -105,10 +105,24 @@ end
 # embed 2d coordinates in 3d
 _pad3(x::AbstractVector) = SVector{3}(x[1], x[2], length(x) > 2 ? x[3] : zero(eltype(x)))
 
-particlepositions(p::Polyform) = [_pad3(part.pose.x) for part in p.particles]
+# The point of a species that all its rotational symmetries fix, at which it is modeled as a sphere.
+speciescenter(ps::ParticleSpecies) = zero(bindingsite(ps, 1).pose.x)
+# A metaparticle is placed in one of several poses that its symmetries relate, so its pose origin,
+# the position of its first particle, is not fixed by them. The centroid of its particles is.
+speciescenter(ps::MetaParticleSpecies) = mean(_particlecenters(polyform(ps)))
+
+function _particlecenters(p::Polyform)
+    rules = bindingrules(p)
+    return [part.pose * speciescenter(species(rules, Roly.speciesindex(part))) for part in p.particles]
+end
+
+particlepositions(p::Polyform) = _pad3.(_particlecenters(p))
 
 # we use this for the hydrodynamic radius of a species
-sitedistance(ps::ParticleSpecies) = mean(norm(bindingsite(ps, i).pose.x) for i in 1:nsites(ps))
+function sitedistance(ps::ParticleSpecies)
+    c = speciescenter(ps)
+    return mean(norm(bindingsite(ps, i).pose.x - c) for i in 1:nsites(ps))
+end
 
 function particleradii(p::Polyform)
     sys = bindingrules(p)
