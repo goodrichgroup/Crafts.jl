@@ -53,7 +53,7 @@
     # negative diffusion constants and negative binding rates.
     overlapping = [[0.0, 0, 0], [0.5774, 0, 0], [0.2887, 0.5, 0], [0.8661, 0.5, 0]]
     rov = fill(0.5774, 4)
-    @test minimum(norm(overlapping[a] - overlapping[b]) for a in 1:4 for b in (a+1):4) < 2rov[1]
+    @test minimum(norm(overlapping[a] - overlapping[b]) for a in 1:4 for b in (a + 1):4) < 2rov[1]
     @test isposdef(Symmetric(Crafts.frictiontensor(overlapping, rov)))
     @test all(>(0), Crafts.diffusionconstants(overlapping, rov))
 
@@ -104,7 +104,8 @@
 
         # `denom` has a inv(1 - Λ) term. test that Λ cannot reach 1 (it is actually bounded by 1/√2)
         Λ(δ, ξ) = sin(δ / 2)^2 * (ξ + cot(δ / 2)) / (ξ + sin(δ / 2) * cos(δ / 2))
-        @test maximum(Λ(δ, ξ) for δ in range(1e-6, π / 2; length=500), ξ in range(1 / sqrt(2), 50; length=500)) ≤ 1 / sqrt(2)
+        @test maximum(Λ(δ, ξ)
+                      for δ in range(1e-6, π / 2; length=500), ξ in range(1 / sqrt(2), 50; length=500)) ≤ 1 / sqrt(2)
 
         rates = [orientedbindingrate(rxn) for rxn in net]
         @test all(x -> isfinite(x) && x > 0, rates)

@@ -58,7 +58,7 @@
     @test μs ≈ chemicalpotentials(ϕs, εs, M, Ωs)
     @test particledensities([μs; εs], M, Ωs) ≈ ϕs atol=1e-6
 
-    # topotentials is the ξ that realises (ϕs, εs), so it is what the (ϕs, εs) methods go through
+    # topotentials is the ξ that realizes (ϕs, εs), so it is what the (ϕs, εs) methods go through
     @test topotentials(asys, ϕs, εs) == [μs; εs]
     @test topotentials(asys, ϕs, εs) ≈ topotentials(ϕs, εs, M, Ωs)
     @test particledensities(asys, topotentials(asys, ϕs, εs)) ≈ ϕs atol=1e-6
@@ -84,7 +84,7 @@
 
     # check output eltype
     @test eltype(Ωs) == Float64
-    # a concrete `alg` keeps this from specialising the whole polyalgorithm a second time
+    # a concrete `alg` keeps this from specializing the whole polyalgorithm a second time
     @test eltype(chemicalpotentials(asys, Float32.(ϕs), Float32.(εs); alg=NewtonRaphson())) == Float32
     @test eltype(chemicalpotentials(asys, ϕs, εs)) == Float64
     @test eltype(chemicalpotentials(asys, [1, 0], [3])) == Float64  # integers promote to float
@@ -111,12 +111,11 @@
 end;
 
 @testset "jacobians" begin
-    rules = BindingRules(
-        [1 3 2 3;
-         2 1 4 1;
-         2 2 3 2;
-         3 1 4 1],
-        UnitTriangle)
+    rules = BindingRules([1 3 2 3;
+                          2 1 4 1;
+                          2 2 3 2;
+                          3 1 4 1],
+                         UnitTriangle)
     asys = AssemblySystem(rules, EntropyModel(TreeLike()))
     M = compositionmatrix(asys)
     Ωs = partitionfunctions(asys)
@@ -132,7 +131,7 @@ end;
     @test yield_jacobian(asys, ξ) ≈ yield_jacobian(ξ, M, Ωs)
     @test particledensity_jacobian(asys, ξ) ≈ particledensity_jacobian(ξ, M, Ωs; ns)
 
-    # yields are normalised, so their derivatives cancel across structures
+    # yields are normalized, so their derivatives cancel across structures
     @test all(≈(0; atol=1e-12), sum(yield_jacobian(asys, ξ); dims=1))
 
     # Check the ϕ-space jacobians against relations they must satisfy
@@ -141,7 +140,7 @@ end;
     Jρ = density_jacobian(asys, ϕs, εs)
     @test size(Jρ) == (nstructures(asys), ns + nb)
     @test N' * Jρ[:, 1:ns] ≈ I(ns) atol = 1e-6
-    @test N' * Jρ[:, ns+1:end] ≈ zeros(ns, nb) atol = 1e-6
+    @test N' * Jρ[:, (ns + 1):end] ≈ zeros(ns, nb) atol = 1e-6
     @test Jρ ≈ density_jacobian(ϕs, εs, M, Ωs)
 
     JY = yield_jacobian(asys, ϕs, εs)

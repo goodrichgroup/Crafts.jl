@@ -9,7 +9,8 @@ _asindices(idxs) = idxs isa Number ? [Int(idxs)] : collect(Int, idxs)
 # the status has to be checked before those values are handed back.
 function _checkstatus(problem, what)
     status = problem.status
-    status == Convex.MOI.OPTIMAL && return nothing
+    status == Convex.MOI.OPTIMAL && return
+
     if status in (Convex.MOI.INFEASIBLE, Convex.MOI.INFEASIBLE_OR_UNBOUNDED)
         throw(ArgumentError("no parameters satisfy the $what problem; the requested yields or " *
                             "concentration bounds cannot be met at once"))
@@ -17,8 +18,9 @@ function _checkstatus(problem, what)
         throw(ArgumentError("the $what problem is unbounded; constrain the bond energies or the " *
                             "total concentration"))
     end
+
     @warn "The $what solver returned $status; the result may be inaccurate, proceed with care."
-    return nothing
+    return
 end
 
 # Everything maxyielddesign and minenergydesign share: the preprocessed system, the ratio objective
@@ -56,7 +58,7 @@ end
 # the same affine atom; `maximum` and anything else the caller passes work on either.
 _bondenergies(x, nμ, npars) = [x[i] for i in (nμ + 1):npars]
 
-# Ties every bond type to a single energy by equating neighbouring entries, which stays affine. With
+# Ties every bond type to a single energy by equating neighboring entries, which stays affine. With
 # one bond type there is nothing to tie.
 function _adduniform!(constraints, x, nμ, npars)
     npars > nμ + 1 && push!(constraints, x[(nμ + 2):npars] == x[(nμ + 1):(npars - 1)])
@@ -66,7 +68,7 @@ end
 # The density of species i sums over every structure containing it, so holding the ratios φ_i : N_i
 # fixed would equate two log-sum-exps, which is not a convex constraint: `logsumexp(ξ) <= c` is
 # convex but `>= c` is not. What is convex is capping each species at its stoichiometric share of
-# `maxdensity`, which is the same statement with the scale pinned rather than free — with a free
+# `maxdensity`, which is the same statement with the scale pinned rather than free. With a free
 # scale the caps say nothing at all, since it can be sent to infinity. The shares sum to
 # `maxdensity`, so these replace the total-density cap rather than joining it, and they are tight
 # exactly when the mixture sits at the targets' stoichiometry.
@@ -77,6 +79,7 @@ function _stoichiometry(t, relative_yields, maxdensity)
         throw(ArgumentError("`target_stoichiometry` needs every species to appear in the targets, " *
                             "but species $(findall(iszero, counts)) do not. Use `preprocess=true` " *
                             "to drop them."))
+
     return N, maxdensity .* counts ./ sum(counts)
 end
 
@@ -97,9 +100,9 @@ function _checkstoichiometry(t, ξ, N, shares; rtol=1e-3)
     ρ = t.omegas .* exp.(t.M * ξ)
     slack = findall(vec(sum(N .* ρ; dims=1)) .< shares .* (1 - rtol))
     isempty(slack) || @warn "The stoichiometry caps came back slack for species $slack, which are " *
-                            "under-supplied relative to the targets; the densities are not at the " *
-                            "target stoichiometry."
-    return nothing
+          "under-supplied relative to the targets; the densities are not at the " *
+          "target stoichiometry."
+    return
 end
 
 function _restore(ξ, missing_pars, infval)
@@ -120,7 +123,7 @@ function Crafts.lineardesign(M::AbstractMatrix, idxs; optimizer, preprocess=true
     else
         missing_pars = Int[]
     end
-    
+
     others = setdiff(axes(M, 1), idxs)
     if isempty(others)
         # every structure left is a target, so there is nothing to suppress
@@ -200,8 +203,7 @@ function Crafts.minenergydesign(M::AbstractMatrix, idxs; minyield, omegas, maxde
     npars = size(t.M, 2)
     if npars > 1
         x = Variable(npars)
-        constraints = Convex.Constraint[Convex.logsumexp(t.A * x + log.(t.s)) <=
-                                        log(K * (1 - minyield) / minyield)]
+        constraints = Convex.Constraint[Convex.logsumexp(t.A * x + log.(t.s)) <= log(K * (1 - minyield) / minyield)]
         uniform_energy && _adduniform!(constraints, x, t.nμ, npars)
         if target_stoichiometry
             N, shares = _stoichiometry(t, relative_yields, maxdensity)

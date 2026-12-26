@@ -208,7 +208,7 @@
             Convex.solve!(problem, opt; silent=true)
             return problem.status == Convex.MOI.OPTIMAL
         end
-        for k in 1:(2^size(M, 1) - 1)
+        for k in 1:(2 ^ size(M, 1) - 1)
             idxs = findall(i -> (k >> (i - 1)) & 1 == 1, axes(M, 1))
             @test isdesignable(M, idxs; optimizer=opt) == isface(idxs)
         end

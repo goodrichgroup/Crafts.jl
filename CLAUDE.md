@@ -11,11 +11,12 @@ It builds on Roly.jl, which enumerates the structures and is pinned under `[sour
 
 ## Code
 
-- Format Julia code in blue style with a line width of 120, and format only the files you change.
+- Format Julia code in YAS style with a line width of 120, as set in `.JuliaFormatter.toml`, and format only the files you change.
 - Comment only when necessary.
 - Do not use filler lines of repeated characters in comments, and use `###` where a separator is needed.
 - Never align `=` signs with whitespace.
 - Always write explicit return statements, but never write `return nothing`.
+- Add a blank line in a function after a group of semantically related statements (for example defining and filling an array) where it improves clarity, but do not overuse it.
 - Add tests for new behavior in `test/` and include new test files in `test/runtests.jl`.
 
 ## Docstrings

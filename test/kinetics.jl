@@ -1,11 +1,10 @@
 @testset "kinetics" begin
     dimer = BindingRules([1 1 2 3], UnitTriangle)   # 2 species, 1 bond: A, B, AB
-    rules = BindingRules(
-        [1 3 2 3;
-         2 1 4 1;
-         2 2 3 2;
-         3 1 4 1],
-        UnitTriangle)   # 16 structures, largest has 5 particles
+    rules = BindingRules([1 3 2 3;
+                          2 1 4 1;
+                          2 2 3 2;
+                          3 1 4 1],
+                         UnitTriangle)   # 16 structures, largest has 5 particles
     model = EntropyModel(TreeLike())
 
     geomean(xs) = exp(sum(log, xs) / length(xs))
@@ -126,9 +125,10 @@
         # the discriminant of that quadratic, so ρ± are its roots and ρ₊ - ρ₋ = disc/kf the rate
         disc = sqrt((kf * (a + b) + kb)^2 - 4kf^2 * a * b)
         ρp, ρm = (kf * (a + b) + kb + disc) / 2kf, (kf * (a + b) + kb - disc) / 2kf
-        ρAB(t) = let E = ρm / ρp * exp(-kf * (ρp - ρm) * t)
-            (ρm - E * ρp) / (1 - E)
-        end
+        ρAB(t) =
+            let E = ρm / ρp * exp(-kf * (ρp - ρm) * t)
+                (ρm - E * ρp) / (1 - E)
+            end
 
         tds = [0.0, 0.05, 0.2, 0.5, 1.0, 3.0, 10.0]
         _, ud = simulate_kinetics(n, ξd; T=10.0, saveat=tds, reltol=1e-12, abstol=1e-14)
@@ -156,9 +156,10 @@
         disc = sqrt(kb^2 + 8kf * kb * c)
         ρp, ρm = (-kb + disc) / 4kf, (-kb - disc) / 4kf
         E0 = (c - ρp) / (c - ρm)
-        ρA(t) = let E = E0 * exp(-2kf * (ρp - ρm) * t)
-            (ρp - ρm * E) / (1 - E)
-        end
+        ρA(t) =
+            let E = E0 * exp(-2kf * (ρp - ρm) * t)
+                (ρp - ρm * E) / (1 - E)
+            end
 
         ths = [0.0, 0.02, 0.1, 0.3, 1.0, 5.0]
         _, uh = simulate_kinetics(n, ξh; T=5.0, saveat=ths, reltol=1e-12, abstol=1e-14)
