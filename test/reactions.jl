@@ -1,7 +1,7 @@
 @testset "reactions" begin
     ncuts(p; maxbonds) = length(first(Crafts.generate_cuts(p; maxbonds)))
     target(rules, maxsize) = argmax(nbonds,
-        structures(AssemblySystem(rules, EntropyModel(TreeLike()); maxsize, verbose=false)))
+                                    structures(AssemblySystem(rules, EntropyModel(TreeLike()); maxsize, verbose=false)))
 
     # Rings of length 4, 6, 6 and 8, built from squares, triangles, and hexagons
     rings = ((BindingRules([1 1 2 3; 2 2 3 4; 3 3 4 1; 4 4 1 2], UnitSquare), 4),
@@ -48,7 +48,7 @@
     # Only the four corner cells have as few as two bonds.
     @test ncuts(grid; maxbonds=2) == 4
 
-    # Three-bond cuts: the four edge-centre cells, the eight corner-edge 2x1 blocks, and the two
+    # Three-bond cuts: the four edge-center cells, the eight corner-edge 2x1 blocks, and the two
     # outer rows and two outer columns, on top of the four corners above.
     @test ncuts(grid; maxbonds=3) == 4 + (4 + 8 + 4)
 
@@ -69,7 +69,7 @@
     for bad in (-1.5, NaN, Inf)
         @test_throws ArgumentError rate!(net; fwdkernel=Returns(bad))
     end
-    
+
     # zero is a legitimate rate: it just deactivates the reaction
     @test !any(rate!(net; fwdkernel=Returns(0.0)).active)
     @test all(rate!(net; fwdkernel=Returns(1.0)).active)

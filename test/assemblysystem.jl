@@ -1,10 +1,9 @@
 @testset "assemblysystem" begin
-    rules = BindingRules(
-        [1 3 2 3;
-         2 1 4 1;
-         2 2 3 2;
-         3 1 4 1],
-        UnitTriangle)   # 16 structures, largest has 5 particles
+    rules = BindingRules([1 3 2 3;
+                          2 1 4 1;
+                          2 2 3 2;
+                          3 1 4 1],
+                         UnitTriangle)   # 16 structures, largest has 5 particles
     model = EntropyModel(TreeLike())
 
     asys = AssemblySystem(rules, model)

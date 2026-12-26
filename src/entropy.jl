@@ -1,13 +1,16 @@
 """
     bondcolors(poly::Polyform)
 
-The binding site colors `(c1, c2)` of every bond of `poly`, in the order `Roly.bonds` gives them.
+Return the binding site colors `(c1, c2)` of every bond of `poly`, in the order `Roly.bonds` gives them.
 """
-bondcolors(poly::Polyform) = ((_sitecolor(poly, p1, s1), _sitecolor(poly, p2, s2))
-                              for ((p1, s1), (p2, s2)) in bonds(poly))
+function bondcolors(poly::Polyform)
+    return ((_sitecolor(poly, p1, s1), _sitecolor(poly, p2, s2))
+            for ((p1, s1), (p2, s2)) in bonds(poly))
+end
 
-_sitecolor(poly::Polyform, particle, site) =
-    Roly.color(bindingrules(poly), Roly.SpeciesSiteLoc(poly.particles[particle].speciesindex, site))
+function _sitecolor(poly::Polyform, particle, site)
+    return Roly.color(bindingrules(poly), Roly.SpeciesSiteLoc(poly.particles[particle].speciesindex, site))
+end
 
 """
     twistcorrection(poly::Polyform, bond)
@@ -32,9 +35,9 @@ function twistcorrection(poly::Polyform, bond)
     b2 = bindingsite(poly.particles[p2], sys, s2)
     ntwists = Roly.twistfreedom(b1, b2)
     t = Roly.twist(b1, b2)
-    isnothing(t) && throw(ArgumentError(
-        "sites ($p1, $s1) and ($p2, $s2) are bonded but their frames match no admissible twist " *
-        "of the $ntwists this bond allows, so the bonded configuration is not a minimum"))
+    isnothing(t) &&
+        throw(ArgumentError("sites ($p1, $s1) and ($p2, $s2) are bonded but their frames match no admissible twist " *
+                            "of the $ntwists this bond allows, so the bonded configuration is not a minimum"))
 
     return Roly.standard_rotation(F, Val(D), t) * inv(Roly.standard_rotation(F, Val(D)))
 end
@@ -72,8 +75,8 @@ function map_potential(bond_potential, poly::Polyform; embed3d=false)
             end
 
             # transform coordinates such that minimum is at zero.
-            pose1 = Pose(ξs[1:d, p1] + particle_pose1.x, rottype(ξs[d+1:dtot, p1]...) * particle_pose1.psi)
-            pose2 = Pose(ξs[1:d, p2] + particle_pose2.x, rottype(ξs[d+1:dtot, p2]...) * particle_pose2.psi)
+            pose1 = Pose(ξs[1:d, p1] + particle_pose1.x, rottype(ξs[(d + 1):dtot, p1]...) * particle_pose1.psi)
+            pose2 = Pose(ξs[1:d, p2] + particle_pose2.x, rottype(ξs[(d + 1):dtot, p2]...) * particle_pose2.psi)
 
             x1 = pose1 * site_pose1
             x2 = pose2 * site_pose2
@@ -90,7 +93,7 @@ end
 """
     hessian(bond_potential, poly; embed3d=false, perturb=false)
 
-Hessian of [`map_potential`](@ref) at the bonded configuration, of shape
+Return the Hessian of [`map_potential`](@ref) at the bonded configuration, of shape
 `(dtot*nparticles, dtot*nparticles)`.
 
 `perturb=true` evaluates it a distance `√eps` away from the bonded configuration instead, for potentials
@@ -109,13 +112,20 @@ end
 function orientational_volume(d::Integer)
     d == 2 && return 2π
     d == 3 && return 8π^2
-    throw(ArgumentError("orientational volume requires d=2 or d=3"))
+    return throw(ArgumentError("orientational volume requires d=2 or d=3"))
 end
 
 function inertia_tensor(poly::Polyform; embed3d=false)
     d = dimension(poly)
-    com = sum(let x=p.pose.x; x end for p in poly.particles) / nparticles(poly)
-    inertia = sum(let x=p.pose.x - com; norm(x)^2 * I(d) - x * x' end for p in poly.particles)
+    com = sum(let x=p.pose.x
+                  x
+              end
+              for p in poly.particles) / nparticles(poly)
+    inertia = sum(let x=p.pose.x - com
+                      norm(x)^2 * I(d) - x * x'
+                  end
+                  for p in poly.particles)
+
     embed3d || return inertia
     return [inertia zeros(2); zeros(2)' tr(inertia)]
 end
@@ -140,7 +150,7 @@ struct TetheredLaplace <: EntropySolver end
     COMLaplace()
 
 Entropy solver that expands the bond potential to second order about the bonded configuration,
-working in the frame of the structure's centre of mass.
+working in the frame of the structure's center of mass.
 """
 struct COMLaplace <: EntropySolver end
 
@@ -201,7 +211,7 @@ TreeLike() = TreeLike(1.0)
     EntropyModel(potential, solver=COMLaplace(); embed3d=false, perturb=false)
     EntropyModel(solver=TreeLike(); embed3d=false)
 
-An EntropyModel is a bond potential together with a solver that computes bond volumes.
+Construct an `EntropyModel`, a bond potential together with a solver that computes bond volumes.
 
 Without a potential, the solver has to be [`TreeLike`](@ref), [`MeanFieldTopological`](@ref) or
 [`MeanFieldCompositional`](@ref), which then give every bond the volume `omega`.
@@ -217,12 +227,13 @@ struct EntropyModel{P,S<:EntropySolver}
     embed3d::Bool
     perturb::Bool
 end
-EntropyModel(potential, solver::EntropySolver=COMLaplace(); embed3d=false, perturb=false) =
-    EntropyModel(potential, solver, embed3d, perturb)
+function EntropyModel(potential, solver::EntropySolver=COMLaplace(); embed3d=false, perturb=false)
+    return EntropyModel(potential, solver, embed3d, perturb)
+end
 
 function EntropyModel(solver::EntropySolver=TreeLike(); embed3d=false)
-    solver isa Union{TreeLike,MeanFieldTopological} || throw(ArgumentError(
-        "$(nameof(typeof(solver))) needs a bond potential; use `EntropyModel(potential, solver)`."))
+    solver isa Union{TreeLike,MeanFieldTopological} ||
+        throw(ArgumentError("$(nameof(typeof(solver))) needs a bond potential; use `EntropyModel(potential, solver)`."))
     return EntropyModel(nothing, solver, embed3d, false)
 end
 
@@ -311,7 +322,7 @@ function _entropy(bond_potential, poly::Polyform, ::TetheredLaplace; embed3d, pe
 
     _checkbondsrelaxed(bond_potential, poly)
     H = hessian(bond_potential, poly; embed3d, perturb)
-    λs = eigvals(H[dtot+1:end, dtot+1:end])
+    λs = eigvals(H[(dtot + 1):end, (dtot + 1):end])
     S_vib = -0.5 * sum(log, λs / (2π); init=0)
     return _logrigidvolume(poly, d) + S_vib
 end
@@ -324,7 +335,7 @@ function _entropy(bond_potential, poly::Polyform, ::COMLaplace; embed3d, perturb
     _checkbondsrelaxed(bond_potential, poly)
     H = hessian(bond_potential, poly; embed3d, perturb)
     λs = eigvals(H)
-    S_vib = -0.5 * sum(log, λ / (2π) for λ in @view λs[dtot+1:end]; init=0)
+    S_vib = -0.5 * sum(log, λ / (2π) for λ in @view λs[(dtot + 1):end]; init=0)
 
     inertia = inertia_tensor(poly; embed3d)
     if d == 2

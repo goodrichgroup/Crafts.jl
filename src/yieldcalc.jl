@@ -169,7 +169,7 @@ end
     density_jacobian(asys::AssemblySystem, ξ)
     density_jacobian(ξ, M, Ωs)
 
-Derivative of the structure number densities with respect to `ξ`, a vector containing chemical
+Return the derivative of the structure number densities with respect to `ξ`, a vector containing chemical
 potentials and binding energies.
 """
 density_jacobian(ξ, M, Ωs) = densities(ξ, M, Ωs) .* M
@@ -183,7 +183,7 @@ end
     yield_jacobian(asys::AssemblySystem, ξ)
     yield_jacobian(ξ, M, Ωs)
 
-Derivative of the structure yields with respect to `ξ`, a vector containing chemical potentials and
+Return the derivative of the structure yields with respect to `ξ`, a vector containing chemical potentials and
 binding energies.
 """
 function yield_jacobian(ξ, M, Ωs)
@@ -200,7 +200,7 @@ end
     particledensity_jacobian(asys::AssemblySystem, ξ)
     particledensity_jacobian(ξ, M, Ωs; ns=_nspecies(M))
 
-Derivative of the total particle densities with respect to `ξ`, a vector containing chemical
+Return the derivative of the total particle densities with respect to `ξ`, a vector containing chemical
 potentials and binding energies.
 """
 function particledensity_jacobian(ξ, M, Ωs; ns=_nspecies(M))
@@ -215,12 +215,12 @@ end
 
 function _density_jacobian_ϕ(ρs, M, ns)
     N = @view M[:, 1:ns]
-    B = @view M[:, ns+1:end]
+    B = @view M[:, (ns + 1):end]
 
     ρN = N .* ρs
     ∂ϕ_∂ξ = ρN' * M
     ∂ϕ_∂μ = @view ∂ϕ_∂ξ[:, 1:ns]
-    ∂μ_∂ε = -(∂ϕ_∂μ \ @view ∂ϕ_∂ξ[:, ns+1:end])
+    ∂μ_∂ε = -(∂ϕ_∂μ \ @view ∂ϕ_∂ξ[:, (ns + 1):end])
 
     return hcat(ρN / ∂ϕ_∂μ, ρs .* (N * ∂μ_∂ε + B))
 end
@@ -229,7 +229,7 @@ end
     density_jacobian(asys::AssemblySystem, ϕs, εs)
     density_jacobian(ϕs, εs, M, Ωs)
 
-Derivative of the structure number densities with respect to particle concentrations (`ϕs`) and
+Return the derivative of the structure number densities with respect to particle concentrations (`ϕs`) and
 binding energies (`εs`).
 """
 function density_jacobian(ϕs, εs, M, Ωs; solve_kwargs...)
@@ -245,7 +245,7 @@ end
     yield_jacobian(asys::AssemblySystem, ϕs, εs)
     yield_jacobian(ϕs, εs, M, Ωs)
 
-Derivative of the structure yields with respect to particle concentrations (`ϕs`) and binding
+Return the derivative of the structure yields with respect to particle concentrations (`ϕs`) and binding
 energies (`εs`).
 """
 function yield_jacobian(ϕs, εs, M, Ωs; solve_kwargs...)
@@ -260,7 +260,6 @@ function yield_jacobian(asys::AssemblySystem, ϕs, εs; solve_kwargs...)
     _check_parameterlength(asys, ϕs, εs)
     return yield_jacobian(ϕs, εs, compositionmatrix(asys), partitionfunctions(asys); solve_kwargs...)
 end
-
 
 function logdensities(ξ, M, Ωs)
     log_ρs = M * ξ .+ log.(Ωs)
@@ -284,15 +283,16 @@ function logparticledensities(ξ, M, Ωs; ns=_nspecies(M))
     log_ρs = logdensities(ξ, M, Ωs)
     return vec(logsumexp(log.(species) .+ log_ρs; dims=1))
 end
-logparticledensities(ϕs, εs, M, Ωs; kw...) =
-    logparticledensities(topotentials(ϕs, εs, M, Ωs; kw...), M, Ωs; ns=length(ϕs))
+function logparticledensities(ϕs, εs, M, Ωs; kw...)
+    return logparticledensities(topotentials(ϕs, εs, M, Ωs; kw...), M, Ωs; ns=length(ϕs))
+end
 particledensities(ξ, M, Ωs; ns=_nspecies(M)) = exp.(logparticledensities(ξ, M, Ωs; ns))
 particledensities(ϕs, εs, M, Ωs; kw...) = exp.(logparticledensities(ϕs, εs, M, Ωs; kw...))
 
 """
     _initialpotentials(ϕs, εs, N, B, Ωs, μrange, T)
 
-Initial guess for the chemical potentials of the species in `μrange`: the ideal-gas value
+Return an initial guess for the chemical potentials of the species in `μrange`: the ideal-gas value
 `μ_i = log(ϕ_i) - log(Ω_i)`, obtained by putting every particle of species `i` in its own monomer.
 
 Binding only adds to `ϕ_i` at fixed `μ_i`, so this is an upper bound on the root, and it is the one
@@ -306,11 +306,12 @@ function _initialpotentials(ϕs, εs, N, B, Ωs, μrange, ::Type{T}) where {T}
     init = fill(T(-1.1 * median(abs.(εs))), length(μrange))
     for k in eachindex(μrange)
         r = findfirst(axes(N, 1)) do i
-            N[i, k] == 1 && sum(@view N[i, :]) == 1 && all(iszero, @view B[i, :])
+            return N[i, k] == 1 && sum(@view N[i, :]) == 1 && all(iszero, @view B[i, :])
         end
         isnothing(r) && continue
         init[k] = T(log(ϕs[μrange[k]]) - log(Ωs[r]))
     end
+
     return init
 end
 
@@ -333,7 +334,7 @@ function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1
     end
 
     N = M[strrange, μrange]
-    B = M[strrange, nμ+1:end]
+    B = M[strrange, (nμ + 1):end]
     Ωs = Ωs[strrange]
 
     masks = [N[:, k] .> 0 for k in eachindex(μrange)]
@@ -354,7 +355,8 @@ function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1
     solution = solve(prob, alg; abstol, reltol, solve_kwargs...)
 
     if solution.retcode == ReturnCode.Stalled
-        @warn "Conversion from chemical potentials to particle concentrations stalled. The solution may be inaccurate, proceed with care."
+        @warn "Conversion from chemical potentials to particle concentrations stalled. " *
+              "The solution may be inaccurate, proceed with care."
     elseif solution.retcode != ReturnCode.Success
         @error "Conversion from chemical potentials to particle concentrations failed with status $(solution.retcode)."
     end
@@ -368,13 +370,18 @@ topotentials(ϕs, εs, M, Ωs; solve_kwargs...) = [chemicalpotentials(ϕs, εs, 
 
 function _check_parameterlength(asys::AssemblySystem, ξ)
     n = nspecies(asys) + nbonds(asys)
-    length(ξ) != n && throw(ArgumentError("The assembly system takes $n parameters, but `ξ` only has length $(length(ξ))."))
+    length(ξ) != n &&
+        throw(ArgumentError("The assembly system takes $n parameters, but `ξ` only has length $(length(ξ))."))
     return
 end
 
 function _check_parameterlength(asys::AssemblySystem, ϕs, εs)
-    length(ϕs) != nspecies(asys) && throw(ArgumentError("The assembly system contains $(nspecies(asys)) particle species, but `ϕs` only has length $(length(ϕs))."))
-    length(εs) != nbonds(asys) && throw(ArgumentError("The assembly system contains $(nbonds(asys)) bond types, but `εs` only has length $(length(εs))."))
+    length(ϕs) != nspecies(asys) &&
+        throw(ArgumentError("The assembly system contains $(nspecies(asys)) particle species, " *
+                            "but `ϕs` only has length $(length(ϕs))."))
+    length(εs) != nbonds(asys) &&
+        throw(ArgumentError("The assembly system contains $(nbonds(asys)) bond types, " *
+                            "but `εs` only has length $(length(εs))."))
     return
 end
 

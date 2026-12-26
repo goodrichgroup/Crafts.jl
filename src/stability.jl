@@ -29,25 +29,24 @@ _stabilitytype(net::ReactionNetwork, ξ) = promote_type(eltype(ξ), eltype(fwdra
     stabilitymatrix(net::ReactionNetwork, ξ, [basis]; scale=1)
     stabilitymatrix!(S, net::ReactionNetwork, ξ, [basis]; scale=1)
 
-The `nstructures x nstructures` stability matrix of `net` about the equilibrium at `ξ`, expressed in
+Return the `nstructures x nstructures` stability matrix of `net` about the equilibrium at `ξ`, expressed in
 `basis` (default [`DensityBasis`](@ref)). `scale` multiplies every rate, and so the whole matrix.
 
 Requires [`isdetailedbalanced`](@ref): the equilibrium densities are only a steady state of the kinetics
-when each reaction's forward and backward rates agree, so there is nothing to linearise about otherwise.
+when each reaction's forward and backward rates agree, so there is nothing to linearize about otherwise.
 """
 function stabilitymatrix(net::ReactionNetwork, ξ, basis::StabilityBasis=DensityBasis(); kwargs...)
     n = nstructures(net)
     return stabilitymatrix!(zeros(_stabilitytype(net, ξ), n, n), net, ξ, basis; kwargs...)
 end
 
-stabilitymatrix!(S, net::ReactionNetwork, ξ; kwargs...) =
-    stabilitymatrix!(S, net, ξ, DensityBasis(); kwargs...)
+stabilitymatrix!(S, net::ReactionNetwork, ξ; kwargs...) = stabilitymatrix!(S, net, ξ, DensityBasis(); kwargs...)
 
 """
     stabilityjacobian(net::ReactionNetwork, ξ, [basis]; scale=1)
     stabilityjacobian!(J, net::ReactionNetwork, ξ, [basis]; scale=1)
 
-Derivative of [`stabilitymatrix`](@ref) with respect to `ξ`, of shape
+Return the derivative of [`stabilitymatrix`](@ref) with respect to `ξ`, of shape
 `nstructures x nstructures x length(ξ)`. Requires [`isdetailedbalanced`](@ref), as above.
 """
 function stabilityjacobian(net::ReactionNetwork, ξ, basis::StabilityBasis=DensityBasis(); kwargs...)
@@ -55,8 +54,7 @@ function stabilityjacobian(net::ReactionNetwork, ξ, basis::StabilityBasis=Densi
     return stabilityjacobian!(zeros(_stabilitytype(net, ξ), n, n, length(ξ)), net, ξ, basis; kwargs...)
 end
 
-stabilityjacobian!(J, net::ReactionNetwork, ξ; kwargs...) =
-    stabilityjacobian!(J, net, ξ, DensityBasis(); kwargs...)
+stabilityjacobian!(J, net::ReactionNetwork, ξ; kwargs...) = stabilityjacobian!(J, net, ξ, DensityBasis(); kwargs...)
 
 # Inactive reactions are skipped in the loop rather than filtered out up front, so that nothing here
 # allocates per call and nothing goes stale against a later `rate!`.
@@ -172,7 +170,8 @@ end
 function stabilityjacobian!(J, net::ReactionNetwork, ξ, ::SymmetricBasis; scale=1)
     asys = assemblysystem(net)
     _check_parameterlength(asys, ξ)
-    isdetailedbalanced(net) || throw(ArgumentError("stability jacobian needs a detailed balanced network; see `isdetailedbalanced`"))
+    isdetailedbalanced(net) ||
+        throw(ArgumentError("stability jacobian needs a detailed balanced network; see `isdetailedbalanced`"))
     M = compositionmatrix(asys)
     ρeq = densities(ξ, M, partitionfunctions(asys))
     ρeq_sqrt = sqrt.(ρeq)
@@ -223,13 +222,13 @@ end
     correlationtime(net::ReactionNetwork, ξ; nconserved=nspecies(assemblysystem(net)), scale=1)
     correlationtime(S::AbstractMatrix; nconserved)
 
-The slowest relaxation time of the linearised kinetics, `-1/λ` for the least negative eigenvalue of the
+Return the slowest relaxation time of the linearized kinetics, `-1/λ` for the least negative eigenvalue of the
 stability matrix that is not one of its zero modes.
 
 - `nconserved`: how many zero eigenvalues to skip, one per conserved particle count.
 - `rtol`: eigenvalues within `rtol * maximum(abs, S)` of zero count as zero modes.
 
-Returns `Inf` when the selected mode is itself a zero mode, meaning the kinetics has more conserved
+Return `Inf` when the selected mode is itself a zero mode, meaning the kinetics has more conserved
 quantities than `nconserved` says.
 
 The network method builds `S` in the [`SymmetricBasis`](@ref), which makes the spectrum real; that

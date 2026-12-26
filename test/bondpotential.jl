@@ -2,10 +2,11 @@
     rng = MersenneTwister(20260806)
     randpose(::Val{2}) = Pose(SVector{2}(randn(rng, 2)), Angle2d(2π * rand(rng)))
     randpose(::Val{3}) = Pose(SVector{3}(randn(rng, 3)), RotXYZ(2π .* rand(rng, 3)...))
-    # every cloud is used through its spread about its own centroid, so compare against centred ones
-    centred(D, n) = let A = randn(rng, D, n)
-        A .- mean(A; dims=2)
-    end
+    # every cloud is used through its spread about its own centroid, so compare against centered ones
+    centred(D, n) =
+        let A = randn(rng, D, n)
+            A .- mean(A; dims=2)
+        end
 
     # The stored covariances are only a rewriting of the raw spring sum, so the two must agree.
     springs(A, B, ks) = (p1, p2) -> sum(ks[i] / 2 * sum(abs2, (p1 * A[:, i]) - (p2 * B[:, i]))
@@ -25,7 +26,7 @@
         @test agrees((p1, p2) -> two(p1, p2, 1, 2), (p1, p2) -> two(p2, p1, 2, 1), D)
         @test two.Sij[2, 1] ≈ two.Sij[1, 2]'
 
-        # per-patch stiffnesses also move the centroid the potential centres on
+        # per-patch stiffnesses also move the centroid the potential centers on
         w = ks ./ sum(ks)
         weighted = RigidSpringPotential([A, B]; k=ks)
         @test agrees((p1, p2) -> weighted(p1, p2, 1, 2), springs(A .- A * w, B .- B * w, ks), D)
@@ -132,10 +133,11 @@
     # rather than as an index or method error from inside a partition function.
     let rules2d = BindingRules([1 1 2 3], UnitTriangle)
         @test_throws ArgumentError AssemblySystem(rules2d, EntropyModel(RigidSpringPotential(1.0, 1.0),
-                                                                       TreeLike()))
-        @test_throws ArgumentError AssemblySystem(rules2d, EntropyModel(RigidSpringPotential(1.0),
-                                                                       TreeLike();
-                                                                       embed3d=true))
+                                                                        TreeLike()))
+        @test_throws ArgumentError AssemblySystem(rules2d,
+                                                  EntropyModel(RigidSpringPotential(1.0),
+                                                               TreeLike();
+                                                               embed3d=true))
         @test_throws ArgumentError AssemblySystem(rules2d,
                                                   EntropyModel(RigidSpringPotential([centred(2, 3)]),
                                                                TreeLike()))
@@ -318,7 +320,7 @@
         @test withrsp(MeanFieldCompositional(ω)) ≈ withrsp(MeanFieldCompositional())
     end
 
-    # COMLaplace normalises the centre of mass differently, but must still order structures the same
+    # COMLaplace normalizes the center of mass differently, but must still order structures the same
     for solver in (COMLaplace(), TetheredLaplace())
         Ωs = partitionfunctions(AssemblySystem(chain, EntropyModel(rsp, solver); maxsize=4, verbose=false))
         @test all(isfinite, Ωs) && all(>(0), Ωs)
