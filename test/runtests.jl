@@ -8,6 +8,7 @@ using Convex, Clarabel
     include("assemblysystem.jl")
     include("yieldcalc.jl")
     include("reactions.jl")
+    include("reactants.jl")
     include("kinetics.jl")
     include("stability.jl")
     include("rates.jl")
