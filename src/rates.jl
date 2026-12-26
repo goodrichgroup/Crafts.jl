@@ -105,15 +105,15 @@ end
 # embed 2d coordinates in 3d
 _pad3(x::AbstractVector) = SVector{3}(x[1], x[2], length(x) > 2 ? x[3] : zero(eltype(x)))
 
-# The distance of the contact plane of each site from the frame origin is the projection of the site
-# position on its outward bond axis, the first axis of the site frame.
+# The distance of the contact plane of a site from the frame origin is the projection of the site position
+# on the outward bond axis, which is the first column of the rotation of the site frame.
 function inradius(ps::ParticleSpecies)
     n = nsites(ps)
     n > 0 || throw(ArgumentError("cannot compute the inradius of a species without binding sites"))
     r = minimum(1:n) do i
         pose = bindingsite(ps, i).pose
-        e = setindex(zero(pose.x), one(eltype(pose.x)), 1)
-        return dot(pose.psi * e, pose.x)
+        bondaxis = pose.psi[:, 1]
+        return dot(bondaxis, pose.x)
     end
     r > 0 || throw(ArgumentError("the binding sites of the species do not enclose its frame origin"))
     return r
@@ -135,17 +135,15 @@ function _addspheres!(xs, rs, pose, ps::MetaParticleSpecies)
     return xs, rs
 end
 
-# Return the positions and radii of the spheres of `p` and the index of the particle each sphere belongs to.
-function spheres(p::Polyform)
+# Return the positions and radii of the spheres of the particles `idxs` of `p`.
+function spheres(p::Polyform, idxs=eachindex(p.particles))
     rules = bindingrules(p)
     xs = SVector{3,Float64}[]
     rs = Float64[]
-    owners = Int[]
-    for (i, part) in enumerate(p.particles)
+    for part in p.particles[idxs]
         _addspheres!(xs, rs, part.pose, species(rules, Roly.speciesindex(part)))
-        append!(owners, fill(i, length(xs) - length(owners)))
     end
-    return xs, rs, owners
+    return xs, rs
 end
 
 siteposition(p::Polyform, v::Integer) = let (i, j) = Roly._vertex_to_particle_site(p, v; canonidxs=true)
@@ -167,11 +165,8 @@ function particlesat(p::Polyform, vs)
     return unique!(idxs)
 end
 
-# Return the indices of the spheres of the fragment of `p` that consists of the graph vertices `vs`.
-spheresat(owners, p::Polyform, vs) = findall(in(particlesat(p, vs)), owners)
-
 function diffusionconstants(p::Polyform; kwargs...)
-    xs, rs, _ = spheres(p)
+    xs, rs = spheres(p)
     return diffusionconstants(xs, rs; kwargs...)
 end
 
@@ -222,16 +217,13 @@ Usable directly as a kernel for [`rate!`](@ref).
 """
 function orientedbindingrate(rxn::Reaction; siteradius=0.5)
     p = product(rxn)
-    xs, rs, owners = spheres(p)
 
     # Center of binding: the sites being broken sit on top of one another, so either endpoint would work
     cob = mean(siteposition(p, e.src) for e in cut(rxn))
 
     vs1, vs2 = halves(rxn)
-    idxs1, idxs2 = spheresat(owners, p, vs1), spheresat(owners, p, vs2)
-
-    xs1, rs1 = xs[idxs1], rs[idxs1]
-    xs2, rs2 = xs[idxs2], rs[idxs2]
+    xs1, rs1 = spheres(p, particlesat(p, vs1))
+    xs2, rs2 = spheres(p, particlesat(p, vs2))
 
     cod1 = centerofdiffusion(xs1, rs1)
     cod2 = centerofdiffusion(xs2, rs2)
@@ -268,13 +260,10 @@ Diffusion-limited association rate of two spheres that react on contact whatever
 """
 function smoluchowskirate(rxn::Reaction)
     p = product(rxn)
-    xs, rs, owners = spheres(p)
 
     vs1, vs2 = halves(rxn)
-    idxs1, idxs2 = spheresat(owners, p, vs1), spheresat(owners, p, vs2)
-
-    xs1, rs1 = xs[idxs1], rs[idxs1]
-    xs2, rs2 = xs[idxs2], rs[idxs2]
+    xs1, rs1 = spheres(p, particlesat(p, vs1))
+    xs2, rs2 = spheres(p, particlesat(p, vs2))
 
     cod1 = centerofdiffusion(xs1, rs1)
     cod2 = centerofdiffusion(xs2, rs2)

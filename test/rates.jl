@@ -84,13 +84,11 @@
 
         for rxn in net
             p = product(rxn)
-            xs, rs, owners = Crafts.spheres(p)
-
             # every fragment must be a physically realisable rigid body
             for h in halves(rxn)
-                idx = Crafts.spheresat(owners, p, h)
+                idx = Crafts.particlesat(p, h)
                 @test !isempty(idx)
-                @test isposdef(Symmetric(Crafts.frictiontensor(xs[idx], rs[idx])))
+                @test isposdef(Symmetric(Crafts.frictiontensor(Crafts.spheres(p, idx)...)))
             end
             # the halves partition the particles
             @test sort(vcat(Crafts.particlesat(p, halves(rxn)[1]),
@@ -139,7 +137,7 @@
 
     # Two spheres may touch but never overlap.
     function nooverlap(p)
-        xs, rs, _ = Crafts.spheres(p)
+        xs, rs = Crafts.spheres(p)
         return all(norm(xs[a] - xs[b]) >= rs[a] + rs[b] - 1e-8 for a in eachindex(xs) for b in (a+1):length(xs))
     end
     cubes = BindingRules([1 1 1 1], PolyhedronParticleSpecies(Cube(); colors=fill(1, 6)))
@@ -167,27 +165,28 @@
     squaresys = AssemblySystem(squares, EntropyModel(TreeLike()); maxsize=6, verbose=false)
     squareforms = Dict(latticeform(first(Crafts.spheres(p))) => p for p in structures(squaresys))
     for p in structures(metasys)
-        xs, rs, owners = Crafts.spheres(p)
+        xs, rs = Crafts.spheres(p)
         @test length(xs) == 2nparticles(p)
         @test all(≈(1 / 2), rs)
         @test all(x -> isapprox(x, round.(x); atol=1e-8), xs)
-        @test sort(owners) == repeat(1:nparticles(p); inner=2)
+        @test all(length(first(Crafts.spheres(p, [i]))) == 2 for i in 1:nparticles(p))
         @test collect(diffusionconstants(p)) ≈ collect(diffusionconstants(squareforms[latticeform(xs)]))
     end
 
     # The two fragments of every reaction partition the spheres of the product.
     for rxn in metanet
         p = product(rxn)
-        _, _, owners = Crafts.spheres(p)
-        idxs = [Crafts.spheresat(owners, p, h) for h in halves(rxn)]
-        @test sort(vcat(idxs...)) == eachindex(owners)
-        @test all(length(idxs[k]) == 2length(Crafts.particlesat(p, halves(rxn)[k])) for k in 1:2)
+        xs, _ = Crafts.spheres(p)
+        idxs = [Crafts.particlesat(p, h) for h in halves(rxn)]
+        xs1, xs2 = [first(Crafts.spheres(p, idx)) for idx in idxs]
+        @test sort(vcat(xs1, xs2)) == sort(xs)
+        @test length(xs1) == 2length(idxs[1]) && length(xs2) == 2length(idxs[2])
     end
 
     # Metaparticles nest, and a metaparticle of two dominoes resolves into four squares.
     dominoes = first(filter(p -> nparticles(p) == 2, polygen(metarules; maxsize=2)))
     nestedrules = BindingRules([MetaParticleSpecies(dominoes)])
-    _, rs, _ = Crafts.spheres(Polyform(nestedrules, 1))
+    _, rs = Crafts.spheres(Polyform(nestedrules, 1))
     @test length(rs) == 4
     @test all(≈(1 / 2), rs)
 
