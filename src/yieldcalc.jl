@@ -135,8 +135,13 @@ end
 Compute the chemical potentials of each particle species used in `asys`
 as a function of particle concentrations (`ϕs`) and binding energies (`εs`).
 
-`alg` selects the nonlinear solver and `abstol`/`reltol` its tolerances; any further keyword
-arguments are passed on to `solve`.
+  - `abstol = 1e-6`: largest relative error of the particle concentrations at the solution
+  - `maxiters = 20_000`: number of Newton steps after which an error is thrown
+  - `infval`: the chemical potential of a species with zero concentration is `-infval`
+  - `alg = nothing`: nonlinear solver of NonlinearSolve.jl to use instead of the built-in Newton method.
+    `abstol`, `reltol` and all further keyword arguments are then passed on to `solve`
+
+Throws an error if no solution is found.
 """
 function chemicalpotentials(asys::AssemblySystem, ϕs, εs; solve_kwargs...)
     _check_parameterlength(asys, ϕs, εs)
@@ -315,9 +320,99 @@ function _initialpotentials(ϕs, εs, N, B, Ωs, μrange, ::Type{T}) where {T}
     return init
 end
 
+"""
+    _newtonpotentials(ϕs, N, logws; abstol, maxiters)
+
+Return the chemical potentials `μ` at which the structures with the particle counts `N` (one row per structure)
+and the densities `ρ_s = exp(logws[s] + Σ_i N[s, i] μ_i)` contain the particle concentrations `ϕs`.
+
+These `μ` minimize the convex function `F(μ) = Σ_s ρ_s - Σ_i ϕ_i μ_i`, whose gradient is the error of the
+concentrations. The minimum is unique. It is found by damped Newton steps with a line search on `F`.
+"""
+function _newtonpotentials(ϕs, N, logws; abstol, maxiters)
+    nstructs, nμ = size(N)
+    sizes = vec(sum(N; dims=2))
+
+    # No species exceeds its concentration at the start, so no density overflows.
+    start = minimum((log(minimum(ϕs)) .- log.(nstructs .* sizes) .- logws) ./ sizes)
+    μs = fill(start, nμ)
+
+    ρs = exp.(logws .+ N * μs)
+    F = sum(ρs) - dot(ϕs, μs)
+    residual = Inf
+    for _ in 1:maxiters
+        ∇F = N' * ρs .- ϕs
+        residual = maximum(abs.(∇F) ./ ϕs)
+        residual <= abstol && return μs
+
+        # The variables μ_i sqrt(ϕ_i) keep the Hessian well conditioned if the concentrations differ by decades.
+        scale = 1 ./ sqrt.(ϕs)
+        H = Symmetric(scale .* (N' * (ρs .* N)) .* scale')
+        step = _dampedstep(H, scale, ∇F)
+
+        t = 1.0
+        slope = dot(∇F, step)
+        accepted = false
+        while !accepted && t > 1e-12
+            trial = μs .+ t .* step
+            ρtrial = exp.(logws .+ N * trial)
+            Ftrial = sum(ρtrial) - dot(ϕs, trial)
+            # Rounding errors of F hide the decrease close to the minimum.
+            accepted = Ftrial <= F + 1e-4 * t * slope + 8 * eps(abs(F))
+            accepted ? ((μs, ρs, F) = (trial, ρtrial, Ftrial)) : (t /= 2)
+        end
+        accepted || break
+    end
+
+    return error("No chemical potentials found for the particle concentrations: the relative error of the " *
+                 "concentrations is $residual, and `abstol` is $abstol.")
+end
+
+# The quadratic model of F is valid only for changes of μ of order one. The damping limits the step to that size.
+# Strong bonds need it, since the Hessian is singular to working precision while one structure dominates.
+function _dampedstep(H, scale, ∇F; maxstep=5.0)
+    damping = eps(eltype(H)) * tr(H)
+    while true
+        factorization = cholesky(H + damping * I; check=false)
+        if issuccess(factorization)
+            step = -scale .* (factorization \ (scale .* ∇F))
+            maximum(abs, step) <= maxstep && return step
+        end
+        damping = max(3 * damping, 1e-12)
+    end
+end
+
+function _solvepotentials(alg, ϕs, εs, N, B, Ωs, ::Type{T}; abstol, reltol, solve_kwargs...) where {T}
+    masks = [N[:, k] .> 0 for k in axes(N, 2)]
+    logNs = [T.(log.(N[mask, k])) for (k, mask) in enumerate(masks)]
+    Ms = [hcat(N[mask, :], B[mask, :]) for mask in masks]
+    logΩs = [T.(log.(Ωs[mask])) for mask in masks]
+
+    function f!(Δϕ, μs, εs)
+        ξ = vcat(μs, εs)
+        for k in eachindex(ϕs)
+            Δϕ[k] = logsumexp(logNs[k] .+ logΩs[k] .+ Ms[k] * ξ) - log(ϕs[k])
+        end
+        return Δϕ
+    end
+
+    prob = NonlinearProblem(f!, _initialpotentials(ϕs, εs, N, B, Ωs, eachindex(ϕs), T), T.(εs))
+    solution = solve(prob, alg; abstol, reltol, solve_kwargs...)
+
+    if solution.retcode == ReturnCode.Stalled
+        @warn "Conversion from chemical potentials to particle concentrations stalled. " *
+              "The solution may be inaccurate, proceed with care."
+    elseif solution.retcode != ReturnCode.Success
+        error("Conversion from chemical potentials to particle concentrations failed with status $(solution.retcode).")
+    end
+
+    return solution.u
+end
+
 function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1e-6,
-                            infval=max(99, 10 * maximum(εs)), solve_kwargs...)
+                            infval=max(99, 10 * maximum(εs)), kwargs...)
     any(<(0), ϕs) && throw(ArgumentError("Particle concentrations cannot be negative."))
+    all(iszero, ϕs) && throw(ArgumentError("At least one particle concentration has to be positive."))
 
     nμ = length(ϕs)
     nε = length(εs)
@@ -337,32 +432,18 @@ function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1
     B = M[strrange, (nμ + 1):end]
     Ωs = Ωs[strrange]
 
-    masks = [N[:, k] .> 0 for k in eachindex(μrange)]
-    logNs = [T.(log.(N[mask, k])) for (k, mask) in enumerate(masks)]
-    Ms = [hcat(N[mask, :], B[mask, :]) for mask in masks]
-    logΩs = [T.(log.(Ωs[mask])) for mask in masks]
-
-    function f!(Δϕ, μs, εs)
-        ξ = vcat(μs, εs)
-        for (k, i) in enumerate(μrange)
-            Δϕ[k] = logsumexp(logNs[k] .+ logΩs[k] .+ Ms[k] * ξ) - log(ϕs[i])
-        end
-        return Δϕ
-    end
-
-    init_μs = _initialpotentials(ϕs, εs, N, B, Ωs, μrange, T)
-    prob = NonlinearProblem(f!, init_μs, T.(εs))
-    solution = solve(prob, alg; abstol, reltol, solve_kwargs...)
-
-    if solution.retcode == ReturnCode.Stalled
-        @warn "Conversion from chemical potentials to particle concentrations stalled. " *
-              "The solution may be inaccurate, proceed with care."
-    elseif solution.retcode != ReturnCode.Success
-        @error "Conversion from chemical potentials to particle concentrations failed with status $(solution.retcode)."
-    end
-
     μs = fill(T(-infval), nμ)
-    μs[μrange] .= solution.u
+    # Dual numbers take the route through NonlinearSolve, which differentiates the solution implicitly.
+    if alg === nothing && T <: AbstractFloat
+        maxiters = get(kwargs, :maxiters, 20_000)
+        unknown = setdiff(keys(kwargs), (:maxiters,))
+        isempty(unknown) || throw(ArgumentError("unsupported keyword arguments without `alg`: $(join(unknown, ", "))"))
+        logws = Float64.(log.(Ωs) .+ B * εs)
+        μs[μrange] .= _newtonpotentials(Float64.(ϕs[μrange]), Float64.(N), logws; abstol, maxiters)
+    else
+        μs[μrange] .= _solvepotentials(alg, ϕs[μrange], εs, N, B, Ωs, T; abstol, reltol, kwargs...)
+    end
+
     return μs
 end
 
