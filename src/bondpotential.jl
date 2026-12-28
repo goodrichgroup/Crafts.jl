@@ -8,7 +8,7 @@ abstract type BondPotential end
 """
     RigidSpringPotential
 
-A bond modelled as harmonic springs between two rigid clouds of patches, one carried by each of the
+A bond modeled as harmonic springs between two rigid clouds of patches, one carried by each of the
 two bonded binding sites,
 
     V = -ε + Σ_α kα/2 ‖pα₁(q₁) - pα₂(q₂)‖² ,
@@ -20,7 +20,7 @@ energy `ε` is not included, as it is carried separately by the reaction network
 Only the total spring constant `k = Σ kα` and the patch (cross-)covariances
 `Sᵢⱼ = k⁻¹ Σ kα aαᵢ aαⱼᵀ` enter, so those are what is stored. Since the poses are those of the
 binding sites rather than of the particles, and bonded sites coincide, every cloud is taken to be
-centred on its own site: patch positions are used only through their spread `aα - ā`.
+centered on its own site: patch positions are used only through their spread `aα - ā`.
 
 See [`bondvolume`](@ref) for the configurational integral of a single such bond.
 """
@@ -32,7 +32,7 @@ struct RigidSpringPotential{D,F,L} <: BondPotential
 end
 
 # `k` is the total spring constant; a vector splits it over the patches as the kα.
-_patchweights(n, ks::AbstractVector) = (ktot = sum(ks); (ktot, ks ./ ktot))
+_patchweights(n, ks::AbstractVector) = (ktot=sum(ks); (ktot, ks ./ ktot))
 _patchweights(n, k::Real) = (k, fill(inv(n), n))
 
 # A bond keeps a free rotation when some pair sum λ_μ + λ_ν of the patch covariance vanishes: Φ_d
@@ -42,9 +42,9 @@ _patchweights(n, k::Real) = (k, fill(inv(n), n))
 # or collinear patches in 3d.
 function _checkedcovariance(S::SMatrix{D}; rtol=sqrt(eps(real(float(eltype(S)))))) where {D}
     λ = eigvals(Symmetric(S))
-    λ[2] > rtol * λ[D] || throw(ArgumentError(
-        "patch covariance has second smallest eigenvalue $(λ[2]) against largest $(λ[D]), so the " *
-        "bond is free to rotate; $(D)d needs at least $(D - 1) stiff directions"))
+    λ[2] > rtol * λ[D] ||
+        throw(ArgumentError("patch covariance has second smallest eigenvalue $(λ[2]) against largest $(λ[D]), " *
+                            "so the bond is free to rotate; $(D)d needs at least $(D - 1) stiff directions"))
     return S
 end
 
@@ -143,7 +143,7 @@ end
 """
     bondenergy(potential, pose1, pose2, color1, color2)
 
-Energy of one bond, given the lab poses and colors of the two binding sites that form it.
+Return the energy of one bond, given the lab poses and colors of the two binding sites that form it.
 
 A bond potential is called as `potential(pose1, pose2, color1, color2)`, so one that does not resolve
 colors still has to accept and ignore them.
@@ -155,11 +155,12 @@ bondenergy(potential, pose1, pose2, color1, color2) = potential(pose1, pose2, co
 function _bondedhessian(f, x0; perturb)
     perturb && return ForwardDiff.hessian(f, x0 .+ sqrt(eps(eltype(x0))))
     H = ForwardDiff.hessian(f, x0)
-    all(isfinite, H) || throw(ArgumentError(
-        "the Hessian of the bond potential at the bonded configuration is not finite, which happens when " *
-        "the potential is not differentiable there as written, e.g. `norm(x)` at `x = 0`. Write it in a " *
-        "differentiable form, e.g. `sum(abs2, x)` for `norm(x)^2`, or pass `perturb=true` to " *
-        "`EntropyModel` (or `hessian`, `bondvolume`) to evaluate the Hessian a distance √eps away."))
+    all(isfinite, H) ||
+        throw(ArgumentError("the Hessian of the bond potential at the bonded configuration is not finite, " *
+                            "which happens when the potential is not differentiable there as written, " *
+                            "e.g. `norm(x)` at `x = 0`. Write it in a differentiable form, " *
+                            "e.g. `sum(abs2, x)` for `norm(x)^2`, or pass `perturb=true` to `EntropyModel` " *
+                            "(or `hessian`, `bondvolume`) to evaluate the Hessian a distance √eps away."))
     return H
 end
 
@@ -179,7 +180,7 @@ end
     bondvolume(potential, color1=1, color2=1)
     logbondvolume(potential, color1=1, color2=1)
 
-The configurational integral `ω(S, k) = exp(-∑ε) ∫ exp(-V(g)) dg` of a single bond, over the relative pose
+Return the configurational integral `ω(S, k) = exp(-∑ε) ∫ exp(-V(g)) dg` of a single bond, over the relative pose
 `g ∈ SE(d)` of the two binding sites that form it, excluding the energy at the minimum.
 
 By default this is evaluated using Laplace's approximation. Passing `exact=true` will compute the result exactly, if
@@ -190,8 +191,7 @@ which needs the dimension `d` of that pose since only the caller knows it. `pert
 that Hessian a distance `√eps` away from the bonded pose, for potentials whose automatic derivatives
 are not finite there.
 """
-bondvolume(potential, color1=1, color2=1; kwargs...) =
-    exp(logbondvolume(potential, color1, color2; kwargs...))
+bondvolume(potential, color1=1, color2=1; kwargs...) = exp(logbondvolume(potential, color1, color2; kwargs...))
 
 function logbondvolume(potential, color1=1, color2=1; d, perturb=false, kwargs...)
     H = _contacthessian(potential, color1, color2; d, perturb)
@@ -210,7 +210,7 @@ function logbondvolume(rsp::RigidSpringPotential{D}, color1=1, color2=1;
     c1, c2 = _slots(rsp, color1, color2)
     k = rsp.k[c1, c2]
     exact && return D / 2 * log(2π / k) -
-                   k * (tr(rsp.Scc[c1]) + tr(rsp.Scc[c2])) / 2 + logphi(k * rsp.Sij[c1, c2])
+                    k * (tr(rsp.Scc[c1]) + tr(rsp.Scc[c2])) / 2 + logphi(k * rsp.Sij[c1, c2])
 
     σ = _orientedsingularvalues(k * rsp.Sij[c1, c2])
     return D / 2 * log(2π / k) + D * (D - 1) / 4 * log(2π) - _strainenergy(rsp, c1, c2, σ) -
@@ -244,13 +244,14 @@ function logphi(A::AbstractMatrix)
         a = (σ[3] + σ[2]) / 2
         b = (σ[3] - σ[2]) / 2
         s = σ[1] + σ[2]
+
         g(t) = exp(-s * t) * besselix(0, a * (2 - t)) * besselix(0, b * t)
         edges = unique([0.0; 2 .* exp10.(range(-14, 0; length=29))])
         integral = sum(first(quadgk(g, edges[i], edges[i + 1]; rtol=1e-10))
                        for i in 1:(length(edges) - 1))
         return log(4π^2) + sum(σ) + log(integral)
     end
-    throw(ArgumentError("Φ_d is implemented for d = 2 and d = 3, got d = $d"))
+    return throw(ArgumentError("Φ_d is implemented for d = 2 and d = 3, got d = $d"))
 end
 
 """
@@ -273,11 +274,11 @@ end
 """
     contactexcess(rsp::RigidSpringPotential, color1=1, color2=1)
 
-How far above its own minimum a bond sits when its two binding sites are placed as Roly bonds them,
-`k [Σ_μ σ̃_μ(S₁₂) - tr(S₁₂ R⋆ᵀ)]`. Zero exactly when the potential is minimised at that pose, so that
+Return how far above its own minimum a bond sits when its two binding sites are placed as Roly bonds them,
+`k [Σ_μ σ̃_μ(S₁₂) - tr(S₁₂ R⋆ᵀ)]`. Zero exactly when the potential is minimized at that pose, so that
 `V(contact) = strainenergy + contactexcess`.
 
-Distinct from [`strainenergy`](@ref), which asks only whether the springs can relax *somewhere*. A
+Distinct from [`strainenergy`](@ref), which asks only whether the springs can relax somewhere. A
 potential is free to relax elsewhere and [`bondvolume`](@ref) will still be right, since it
 integrates over all poses; the Laplace solvers expand about the bonded pose and so reject it.
 
@@ -287,7 +288,7 @@ minimum found numerically, so the Laplace solvers take its expansion point on tr
 function contactexcess(rsp::RigidSpringPotential{D,F}, color1=1, color2=1) where {D,F}
     c1, c2 = _slots(rsp, color1, color2)
     S = rsp.Sij[c1, c2]
-    # tr(S₁₂ ΔR₁₂ᵀ) is largest over SO(d) at Σ_μ σ̃_μ, so the bonded pose minimises V iff it gets there
+    # tr(S₁₂ ΔR₁₂ᵀ) is largest over SO(d) at Σ_μ σ̃_μ, so the bonded pose minimizes V iff it gets there
     return rsp.k[c1, c2] *
            (sum(_orientedsingularvalues(S)) - tr(S * Roly.standard_rotation(F, Val(D))))
 end
@@ -295,12 +296,12 @@ end
 """
     strainenergy(potential, color1=1, color2=1)
 
-Energy `k [tr(S₁₁ + S₂₂)/2 - Σ_μ σ̃_μ(S₁₂)]` left in the springs of a bond that cannot relax them
+Return the energy `k [tr(S₁₁ + S₂₂)/2 - Σ_μ σ̃_μ(S₁₂)]` left in the springs of a bond that cannot relax them
 all at once, in the stiff-spring limit. Non-negative, and zero exactly when the two patch clouds are
 compatible.
 
 Note the sign against the binding energies `εs`, which are bond strengths: a bond contributes
-`exp(ε - strainenergy)` to a density, so strain has to be *subtracted* from `ε` to fold it in, not
+`exp(ε - strainenergy)` to a density, so strain has to be subtracted from `ε` to fold it in, not
 added.
 """
 function strainenergy(rsp::RigidSpringPotential, color1=1, color2=1)
@@ -336,33 +337,35 @@ _checkbondsrelaxed(bond_potential, poly::Polyform) = nothing
 function _checkbondsrelaxed(rsp::RigidSpringPotential, poly::Polyform)
     for (c1, c2) in bondcolors(poly)
         excess = contactexcess(rsp, c1, c2)
-        excess > sqrt(eps(typeof(excess))) && throw(ArgumentError(
-            "invalid minimizer for Laplace's method: binding site colors ($c1, $c2) bond energy is $excess above the potential's minimum/"))
+        excess > sqrt(eps(typeof(excess))) &&
+            throw(ArgumentError("invalid minimizer for Laplace's method: binding site colors " *
+                                "($c1, $c2) bond energy is $excess above the potential's minimum/"))
     end
-    return nothing
+    return
 end
 
-# Mean field takes the neighbours' patches at their averaged positions, which are the glued ones
+# Mean field takes the neighbors' patches at their averaged positions, which are the glued ones
 # only if every bond really is relaxed where it sits.
 function _checkbondsunstressed(rsp::RigidSpringPotential, poly::Polyform)
     _checkbondsrelaxed(rsp, poly)
     for (c1, c2) in bondcolors(poly)
         strain = strainenergy(rsp, c1, c2)
-        strain > sqrt(eps(typeof(strain))) && throw(ArgumentError(
-            "binding site colors ($c1, $c2) carry a strain energy of $strain, but mean field " *
-            "theory is only worked out here for unstressed structures; see `strainenergy`"))
+        strain > sqrt(eps(typeof(strain))) &&
+            throw(ArgumentError("binding site colors ($c1, $c2) carry a strain energy of $strain, but mean field " *
+                                "theory is only worked out here for unstressed structures; see `strainenergy`"))
     end
-    return nothing
+    return
 end
 
-_sitepose(poly::Polyform, particle, site, embed3d) =
+function _sitepose(poly::Polyform, particle, site, embed3d)
     let sp = bindingsite(species(bindingrules(poly), poly.particles[particle].speciesindex),
                          site).pose
         embed3d ? Pose{3}(sp) : sp
     end
+end
 
 # The total stiffness kᵢ carried by each particle, and Σᵢ, the covariance of every patch on it in
-# its own frame. In an unstressed structure a neighbour's averaged patches land exactly on the ones
+# its own frame. In an unstressed structure a neighbor's averaged patches land exactly on the ones
 # facing them, so ⟨Sᵢ⟩ = Σᵢ Rᵢᵀ and Φ_d sees only the eigenvalues of Σᵢ.
 function _patchcovariances(rsp::RigidSpringPotential{D,F}, poly::Polyform, embed3d;
                            bondlist=bonds(poly)) where {D,F}
@@ -378,7 +381,7 @@ function _patchcovariances(rsp::RigidSpringPotential{D,F}, poly::Polyform, embed
             pose = _sitepose(poly, p, s, embed3d)
             ks[p] += k
             means[p] += k * pose.x
-            # the cloud is centred on its own site, so the site sits at its mean patch position and
+            # the cloud is centered on its own site, so the site sits at its mean patch position and
             # carrying it over to the particle's frame is the parallel axis theorem
             seconds[p] += k * (pose.psi * rsp.Scc[slot] * pose.psi' + pose.x * pose.x')
         end

@@ -31,9 +31,8 @@ function AssemblySystem(bindingrules::BindingRules, entropymodel::EntropyModel; 
                    _embeddim(entropymodel, bindingrules))
 
     P = typeof(Polyform(bindingrules))
-    return AssemblySystem{typeof(bindingrules),typeof(entropymodel),P}(
-        bindingrules, entropymodel, maxsize, verbose, nothing, nothing, nothing, nothing,
-    )
+    return AssemblySystem{typeof(bindingrules),typeof(entropymodel),P}(bindingrules, entropymodel, maxsize, verbose,
+                                                                       nothing, nothing, nothing, nothing)
 end
 
 function Base.show(io::Core.IO, asys::AssemblySystem)
@@ -51,7 +50,7 @@ _embeddim(asys::AssemblySystem) = _embeddim(asys.entropymodel, asys.bindingrules
 """
     iscomplete(asys::AssemblySystem)
 
-Whether `asys` covers every structure its rules allow, i.e. whether `maxsize` cut the enumeration short.
+Return `true` if `asys` covers every structure its rules allow, and `false` if `maxsize` cut the enumeration short.
 `missing` if nothing has been enumerated yet.
 """
 iscomplete(asys::AssemblySystem) = asys.status === nothing ? missing : asys.status == Complete
@@ -60,12 +59,12 @@ _iscached(asys::AssemblySystem, kw) = kw.maxsize == asys.maxsize && length(kw) =
 
 # raise a warning if the enumeration is truncated a a given size
 function _warnifincomplete(asys::AssemblySystem)
-    (asys.verbose && asys.status != Complete) || return nothing
+    (asys.verbose && asys.status != Complete) || return
     cap = isfinite(asys.maxsize) ? Int(asys.maxsize) : asys.maxsize
     @warn "AssemblySystem enumeration stopped at $(asys.status) with maxsize=$cap, so these are " *
           "not all the structures the rules allow. Everything computed from them is a truncation; " *
           "see `iscomplete`."
-    return nothing
+    return
 end
 
 function _tomatrix(asys::AssemblySystem, rows)
@@ -81,8 +80,9 @@ function _enumerate_structures(asys::AssemblySystem{BR,F,P}, kwargs) where {BR,F
     res = polyenum(asys.bindingrules; kwargs...) do s, n
         push!(strs, copy(s))
         push!(sizes, n)
-        ACCEPT
+        return ACCEPT
     end
+
     return strs[sortperm(sizes; alg=MergeSort)], res.status
 end
 
@@ -91,8 +91,9 @@ function _enumerate_compositions(asys::AssemblySystem, kwargs)
     res = polyenum(asys.bindingrules; kwargs...) do s, n
         push!(rows, composition(s))
         push!(sizes, n)
-        ACCEPT
+        return ACCEPT
     end
+
     return _tomatrix(asys, (rows[i] for i in sortperm(sizes; alg=MergeSort))), res.status
 end
 
@@ -149,11 +150,11 @@ nstructures(asys::AssemblySystem; kwargs...) = size(compositionmatrix(asys; kwar
 """
     countstructures(asys::AssemblySystem; kwargs...)
 
-Count how many structures `asys` *would* enumerate, without enumerating them. Cheap enough to run
+Count how many structures `asys` would enumerate, without enumerating them. Cheap enough to run
 before committing to [`structures`](@ref) or [`partitionfunctions`](@ref) on a large system.
 
-Returns a `StructureCount`, exact when the enumeration fits in `exact_budget` and a statistical estimate
-otherwise — as opposed to [`nstructures`](@ref), which returns the plain number of structures actually
+Return a `StructureCount`, exact when the enumeration fits in `exact_budget` and a statistical estimate
+otherwise. In contrast, [`nstructures`](@ref) returns the plain number of structures actually
 enumerated and pays for the enumeration to do it.
 """
 countstructures(asys::AssemblySystem; kwargs...) = polycount(asys.bindingrules; kwargs...)

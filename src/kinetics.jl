@@ -14,7 +14,7 @@ Keyword arguments:
 
 Remaining keyword arguments go to `solve`.
 
-Returns a vector of time points and a matrix of structure number densities of shape `(nstructures, ntimepoints)`.
+Return a vector of time points and a matrix of structure number densities of shape `(nstructures, ntimepoints)`.
 """
 function simulate_kinetics(net::ReactionNetwork, ξ; T, initial_densities=nothing, saveat=(), kwargs...)
     _check_parameterlength(assemblysystem(net), ξ)
@@ -24,7 +24,8 @@ end
 """
     simulate_kinetics(net::ReactionNetwork, ϕs, εs; T, kwargs...)
 
-As above, but as a function of particle concentrations (`ϕs`) and binding energies (`εs`).
+Simulate the assembly kinetics over the reactions of `net` as a function of particle concentrations (`ϕs`)
+and binding energies (`εs`). Keyword arguments other than `solve_kwargs` are those of the `ξ` method.
 """
 function simulate_kinetics(net::ReactionNetwork, ϕs, εs; solve_kwargs=(;), kwargs...)
     asys = assemblysystem(net)

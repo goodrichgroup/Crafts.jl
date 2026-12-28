@@ -14,21 +14,21 @@ end
 """
     indices(rxn::Reaction)
 
-`(i, j, k)`: the positions of the two reactants and the product in the structure list.
+Return `(i, j, k)`, the positions of the two reactants and the product in the structure list.
 """
 indices(rxn::Reaction) = rxn.network._reactions[rxn.index]
 
 """
     product(rxn::Reaction)
 
-The structure that forms, carrying the geometry its fragments have once bound.
+Return the structure that forms, carrying the geometry its fragments have once bound.
 """
 product(rxn::Reaction) = structures(rxn.network.assemblysystem)[indices(rxn)[3]]
 
 """
     reactants(rxn::Reaction)
 
-The two fragments, as the canonical structures of their isomorphism class. These describe the same
+Return the two fragments, as the canonical structures of their isomorphism class. These describe the same
 fragments as `product` restricted to [`halves`](@ref), but in their free rather than bound poses.
 """
 function reactants(rxn::Reaction)
@@ -40,7 +40,7 @@ end
 """
     bondcounts(rxn::Reaction)
 
-How many bonds of each type are formed, equivalently broken, as a vector of length `nbonds`. Obtained
+Return how many bonds of each type are formed, equivalently broken, as a vector of length `nbonds`. Obtained
 from the composition of the product less those of its fragments; the particle counts cancel, since
 particles are conserved.
 """
@@ -48,21 +48,21 @@ function bondcounts(rxn::Reaction)
     asys = rxn.network.assemblysystem
     M = compositionmatrix(asys)
     i, j, k = indices(rxn)
-    b = nspecies(asys)+1:size(M, 2)
+    b = (nspecies(asys) + 1):size(M, 2)
     return M[k, b] - M[i, b] - M[j, b]
 end
 
 """
     cut(rxn::Reaction)
 
-The edges broken to separate the product into its two fragments.
+Return the edges broken to separate the product into its two fragments.
 """
 cut(rxn::Reaction) = rxn.network._cuts[rxn.index]
 
 """
     halves(rxn::Reaction)
 
-The vertices of the product belonging to each fragment.
+Return the vertices of the product belonging to each fragment.
 """
 halves(rxn::Reaction) = rxn.network._halves[rxn.index]
 
@@ -127,7 +127,7 @@ end
 """
     ReactionNetwork(asys::AssemblySystem; maxbonds=Inf, fwdkernel=Returns(1.0), bwdkernel=fwdkernel)
 
-The reactions `i + j ⟷ k` among the structures of `asys` that break at most `maxbonds` bonds at a
+Construct the network of reactions `i + j ⟷ k` among the structures of `asys` that break at most `maxbonds` bonds at a
 time, with a forward and a backward rate for each.
 
 Each kernel takes a [`Reaction`](@ref) and returns a rate, read back with [`fwdrates`](@ref) and
@@ -151,7 +151,7 @@ end
 """
     assemblysystem(net::ReactionNetwork)
 
-The [`AssemblySystem`](@ref) whose structures `net` reacts.
+Return the [`AssemblySystem`](@ref) whose structures `net` reacts.
 """
 assemblysystem(net::ReactionNetwork) = net.assemblysystem
 
@@ -160,7 +160,7 @@ assemblysystem(net::ReactionNetwork) = net.assemblysystem
     fwdrates(net::ReactionNetwork)
     bwdrates(net::ReactionNetwork)
 
-The `(i, j, k)` index triples of every reaction, and their forward and backward rates. Positions line
+Return the `(i, j, k)` index triples of every reaction, and their forward and backward rates. Positions line
 up with `net[r]`, with iterating `net`, and with each other.
 
 These are the network's own storage rather than copies, so they allocate nothing but should be treated
@@ -175,7 +175,7 @@ bwdrates(net::ReactionNetwork) = net._bwdrates
 """
     isdetailedbalanced(net::ReactionNetwork)
 
-Whether every active reaction has equal forward and backward rates.
+Return `true` if every active reaction has equal forward and backward rates.
 """
 function isdetailedbalanced(net::ReactionNetwork)
     kfwd, kbwd = fwdrates(net), bwdrates(net)
@@ -198,12 +198,12 @@ _copy_active_bwdrates(net::ReactionNetwork) = net._bwdrates[net.active]
 # constant to compute. Rates are therefore always 3d, whatever the structures' own dimension, and a
 # non-embedding entropy model then scores those same structures in 2d.
 function _warnifnot3d(asys::AssemblySystem)
-    (asys.verbose && _embeddim(asys) != 3) || return nothing
+    (asys.verbose && _embeddim(asys) != 3) || return
     @warn "Reaction rates are computed for particles diffusing in 3d, but the entropy model of " *
           "this system works in $(_embeddim(asys))d, so its partition functions describe a " *
           "different system than its rates. Pass `embed3d=true` to `EntropyModel` to " *
           "embed the structures in 3d."
-    return nothing
+    return
 end
 
 function ReactionNetwork(asys::AssemblySystem; maxbonds=Inf, kwargs...)
@@ -271,7 +271,7 @@ nstructures(net::ReactionNetwork) = nstructures(net.assemblysystem)
 """
     nreactions(net::ReactionNetwork)
 
-The number of reactions in `net`, active or not.
+Return the number of reactions in `net`, active or not.
 """
 nreactions(net::ReactionNetwork) = length(net)
 
