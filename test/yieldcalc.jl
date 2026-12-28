@@ -128,6 +128,9 @@ end;
         @test relativeerror(ϕs, εs) < 2e-6
     end
 
+    # A single species that binds only to others is at its ideal-gas potential, the initial guess
+    @test particledensities(asys, [0.01, 0, 0, 0], fill(200.0, 4)) ≈ [0.01, 0, 0, 0]
+
     ϕs, εs = fill(0.01, 4), fill(200.0, 4)
     @test_throws ErrorException chemicalpotentials(asys, ϕs, εs; maxiters=1)
 end;
