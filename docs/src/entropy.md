@@ -125,17 +125,76 @@ They therefore require the contact excess to vanish, and throw an error otherwis
 [`bondvolume`](@ref) integrates over all poses and does not have this restriction.
 A strain energy lowers the effective bond strength: a bond contributes ``e^{\varepsilon - E_\mathrm{strain}}`` to a density, so the strain is subtracted from the bond energy.
 
-## Custom bond potentials
+## Harmonic bonds
 
-Any callable that takes the poses of the two bonded binding sites can serve as a bond potential.
+[`HarmonicPotential`](@ref) models a bond by the second-order expansion of its energy about the bonded pose, the pose in which Roly.jl places two bonded particles.
+It is useful when the stiffness of a bond is known directly, for example from a simulation.
+The energy is
 
-```jldoctest entropy
-julia> mypotential(pose1, pose2) = 50.0 * sum(abs2, pose2.x - pose1.x);
+```math
+V = \frac{1}{2} q^\mathsf{T} H q , \qquad q = (\Delta x, \varphi) ,
 ```
 
-The Laplace solvers use such a potential directly, by expanding it to second order about the bonded pose with automatic differentiation.
-A potential that depends on the colors of the two sites defines [`bondenergy`](@ref) for its type instead, which receives the poses and colors of both sites.
-The treelike and mean field solvers additionally require the bond volume, and therefore a method of [`bondvolume`](@ref), which has no general closed form and is defined only for `RigidSpringPotential`.
+where ``q`` contains the coordinates of the relative pose of the two binding sites and the bond Hessian ``H`` is a symmetric positive definite matrix.
+Let ``x_1, x_2`` be the positions of the two sites, ``R_1, R_2`` the rotation matrices of their orientations, and ``R_\star`` the relative rotation ``R_1^\mathsf{T} R_2`` of two bonded sites, which is a rotation by ``\pi`` about the ``z``-axis.
+The coordinates are defined in the frame of site 1.
+
+- ``\Delta x = R_1^\mathsf{T} (x_2 - x_1)`` is the position of site 2.
+- ``\varphi = \sin(\theta) \, n`` describes the rotation ``R_1^\mathsf{T} R_2 R_\star^\mathsf{T}`` of site 2 from its bonded orientation, where ``\theta`` is the angle and the unit vector ``n`` the axis of this rotation. In two dimensions, ``\varphi = \sin\theta`` is a number.
+
+To first order in the displacement, ``\varphi`` is equal to the rotation vector ``\theta n`` and to the angles by which the Laplace solvers rotate a particle, so ``H`` is the bond Hessian that these solvers use.
+The matrix ``H`` has size ``3 \times 3`` in two and ``6 \times 6`` in three dimensions, with the translations first.
+
+```jldoctest entropy
+julia> harmonic = HarmonicPotential([100.0 0.0 0.0; 0.0 100.0 0.0; 0.0 0.0 2.0]);
+```
+
+The bond volume is the Gaussian integral ``\omega = (2\pi)^{d_\mathrm{t}/2} / \sqrt{\det H}``.
+
+```jldoctest entropy
+julia> bondvolume(harmonic) ≈ (2π)^(3 / 2) / sqrt(100.0 * 100.0 * 2.0)
+true
+```
+
+The energy of a bond must not depend on which of its two sites is listed first.
+The potential is therefore averaged over both orders, and the constructor rejects a matrix ``H`` that changes when the sites are exchanged.
+To first order, the exchange reverses the sign of ``\varphi`` in two dimensions, and the signs of ``\Delta x_z`` and ``\varphi_z`` in three dimensions.
+The entries of ``H`` that couple a coordinate that changes sign to one that does not must therefore vanish.
+The keyword `symmetrize=true` sets these entries to zero instead of throwing an error.
+
+The translation ``\Delta x`` refers to the origins of the binding sites.
+A Hessian that was determined for another reference point on the particles has to be transformed to these coordinates first.
+
+A harmonic bond can also be constructed from any other bond potential in `d` dimensions, whose Hessian at the bonded pose is computed by automatic differentiation.
+The Laplace solvers give the same result for both potentials.
+
+```jldoctest entropy
+julia> expanded = HarmonicPotential(pot; d=2);
+
+julia> bondvolume(expanded) ≈ bondvolume(pot)
+true
+```
+
+## Custom bond potentials
+
+Any callable `potential(pose1, pose2, color1, color2)` that takes the poses and the colors of the two bonded binding sites can serve as a bond potential.
+A type that is not callable can define a method of [`bondenergy`](@ref) instead.
+All solvers that use a potential require its energy to be minimal at the bonded pose and to increase for every displacement from it, including rotations.
+The following potential adds a second spring between the site origins to the rigid spring potential from above.
+
+```jldoctest entropy
+julia> mypotential(pose1, pose2, color1, color2) = pot(pose1, pose2) + 50.0 * sum(abs2, pose2.x - pose1.x);
+```
+
+The Laplace, mean field and treelike solvers use such a potential directly, by expanding it to second order about the bonded pose with automatic differentiation.
+[`bondvolume`](@ref) uses the same expansion, and requires the dimension `d` of the bond as a keyword.
+
+```jldoctest entropy
+julia> bondvolume(mypotential; d=2) < bondvolume(pot)
+true
+```
+
+A type with a closed form for the bond volume can define a method of [`logbondvolume`](@ref) instead.
 Defining [`checkpotential`](@ref) for a potential makes the [`AssemblySystem`](@ref) constructor verify that the potential can describe every bond of the rules, so that a mismatch is reported when the system is built rather than during a later calculation.
 
 ## Two-dimensional structures in three dimensions
