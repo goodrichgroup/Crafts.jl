@@ -135,8 +135,11 @@ end
 Compute the chemical potentials of each particle species used in `asys`
 as a function of particle concentrations (`ϕs`) and binding energies (`εs`).
 
-`alg` selects the nonlinear solver and `abstol`/`reltol` its tolerances; any further keyword
-arguments are passed on to `solve`.
+  - `alg`: nonlinear solver of NonlinearSolve.jl, by default `NewtonRaphson` followed by `PseudoTransient`
+  - `abstol = 1e-6`: absolute tolerance on the logarithms of the particle concentrations
+  - `infval`: the chemical potential of a species with zero concentration is `-infval`
+
+Further keyword arguments, for example `maxiters`, are passed on to `solve`. Throws an error if no solution is found.
 """
 function chemicalpotentials(asys::AssemblySystem, ϕs, εs; solve_kwargs...)
     _check_parameterlength(asys, ϕs, εs)
@@ -315,7 +318,12 @@ function _initialpotentials(ϕs, εs, N, B, Ωs, μrange, ::Type{T}) where {T}
     return init
 end
 
-function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1e-6,
+# NewtonRaphson is fast and accurate for weak bonds, but often diverges for strong bonds.
+# Pseudo-transient continuation then converges, in rare cases only with the smaller initial step.
+const _POTENTIAL_SOLVER = NonlinearSolvePolyAlgorithm((NewtonRaphson(), PseudoTransient(; alpha_initial=0.1),
+                                                       PseudoTransient(; alpha_initial=0.001)))
+
+function chemicalpotentials(ϕs, εs, M, Ωs; alg=_POTENTIAL_SOLVER, abstol=1e-6,
                             infval=max(99, 10 * maximum(εs)), solve_kwargs...)
     any(<(0), ϕs) && throw(ArgumentError("Particle concentrations cannot be negative."))
 
@@ -352,13 +360,13 @@ function chemicalpotentials(ϕs, εs, M, Ωs; alg=nothing, abstol=1e-6, reltol=1
 
     init_μs = _initialpotentials(ϕs, εs, N, B, Ωs, μrange, T)
     prob = NonlinearProblem(f!, init_μs, T.(εs))
-    solution = solve(prob, alg; abstol, reltol, solve_kwargs...)
+    solution = solve(prob, alg; abstol, solve_kwargs...)
 
     if solution.retcode == ReturnCode.Stalled
         @warn "Conversion from chemical potentials to particle concentrations stalled. " *
               "The solution may be inaccurate, proceed with care."
     elseif solution.retcode != ReturnCode.Success
-        @error "Conversion from chemical potentials to particle concentrations failed with status $(solution.retcode)."
+        error("Conversion from chemical potentials to particle concentrations failed with status $(solution.retcode).")
     end
 
     μs = fill(T(-infval), nμ)

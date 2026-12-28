@@ -110,6 +110,31 @@
     @test_throws ArgumentError logdensities(asys, [0.0, 0.0])
 end;
 
+@testset "strong bonds" begin
+    # Four species of triangles that form a compact target of five particles
+    rules = BindingRules([1 3 2 3;
+                          2 2 3 2;
+                          2 1 4 1;
+                          3 1 4 1],
+                         UnitTriangle)
+    asys = AssemblySystem(rules, EntropyModel(TreeLike(0.3)))
+    relativeerror(ϕs, εs) = maximum(abs, particledensities(asys, ϕs, εs) ./ ϕs .- 1)
+
+    # The default algorithm of NonlinearSolve misses the concentrations in 13 of these 40 cases
+    rng = Xoshiro(1)
+    for εmax in (1, 30, 200, 1000), _ in 1:10
+        ϕs = 10.0 .^ (-6 .+ 5 .* rand(rng, nspecies(asys)))
+        εs = εmax .* (0.6 .+ 0.4 .* rand(rng, nbonds(asys)))
+        @test relativeerror(ϕs, εs) < 2e-6
+    end
+
+    # A single species that binds only to others is at its ideal-gas potential, the initial guess
+    @test particledensities(asys, [0.01, 0, 0, 0], fill(200.0, 4)) ≈ [0.01, 0, 0, 0]
+
+    ϕs, εs = fill(0.01, 4), fill(200.0, 4)
+    @test_throws ErrorException chemicalpotentials(asys, ϕs, εs; maxiters=1)
+end;
+
 @testset "jacobians" begin
     rules = BindingRules([1 3 2 3;
                           2 1 4 1;
