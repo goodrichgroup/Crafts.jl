@@ -137,10 +137,9 @@ as a function of particle concentrations (`ϕs`) and binding energies (`εs`).
 
   - `alg`: nonlinear solver of NonlinearSolve.jl, by default `NewtonRaphson` followed by `PseudoTransient`
   - `abstol = 1e-6`: absolute tolerance on the logarithms of the particle concentrations
-  - `maxiters = 2000`: maximum number of iterations of each solver
   - `infval`: the chemical potential of a species with zero concentration is `-infval`
 
-Further keyword arguments are passed on to `solve`. Throws an error if no solution is found.
+Further keyword arguments, for example `maxiters`, are passed on to `solve`. Throws an error if no solution is found.
 """
 function chemicalpotentials(asys::AssemblySystem, ϕs, εs; solve_kwargs...)
     _check_parameterlength(asys, ϕs, εs)
@@ -324,7 +323,7 @@ end
 const _POTENTIAL_SOLVER = NonlinearSolvePolyAlgorithm((NewtonRaphson(), PseudoTransient(; alpha_initial=0.1),
                                                        PseudoTransient(; alpha_initial=0.001)))
 
-function chemicalpotentials(ϕs, εs, M, Ωs; alg=_POTENTIAL_SOLVER, abstol=1e-6, reltol=1e-6, maxiters=2000,
+function chemicalpotentials(ϕs, εs, M, Ωs; alg=_POTENTIAL_SOLVER, abstol=1e-6,
                             infval=max(99, 10 * maximum(εs)), solve_kwargs...)
     any(<(0), ϕs) && throw(ArgumentError("Particle concentrations cannot be negative."))
 
@@ -361,7 +360,7 @@ function chemicalpotentials(ϕs, εs, M, Ωs; alg=_POTENTIAL_SOLVER, abstol=1e-6
 
     init_μs = _initialpotentials(ϕs, εs, N, B, Ωs, μrange, T)
     prob = NonlinearProblem(f!, init_μs, T.(εs))
-    solution = solve(prob, alg; abstol, reltol, maxiters, solve_kwargs...)
+    solution = solve(prob, alg; abstol, solve_kwargs...)
 
     if solution.retcode == ReturnCode.Stalled
         @warn "Conversion from chemical potentials to particle concentrations stalled. " *
