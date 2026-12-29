@@ -1,7 +1,7 @@
 """
     BondPotential
 
-Supertype of the bond potentials. See [`RigidSpringPotential`](@ref).
+Supertype of the bond potentials. See [`RigidSpringPotential`](@ref) and [`HarmonicPotential`](@ref).
 """
 abstract type BondPotential end
 
@@ -194,10 +194,14 @@ are not finite there.
 bondvolume(potential, color1=1, color2=1; kwargs...) = exp(logbondvolume(potential, color1, color2; kwargs...))
 
 function logbondvolume(potential, color1=1, color2=1; d, perturb=false, kwargs...)
-    dtot = d * (d + 1) ÷ 2
+    H = _contacthessian(potential, color1, color2; d, perturb)
+    return size(H, 1) / 2 * log(2π) - logdet(Symmetric(H)) / 2
+end
+
+# The Hessian of a single bond in the relative pose `ξ` of its sites, at the pose Roly bonds them in.
+function _contacthessian(potential, color1=1, color2=1; d, perturb=false)
     V(ξ) = bondenergy(potential, _bondposes(Val(d), ξ)..., color1, color2)
-    H = _bondedhessian(V, zeros(dtot); perturb)
-    return dtot / 2 * log(2π) - logdet(Symmetric(H)) / 2
+    return _bondedhessian(V, zeros(d * (d + 1) ÷ 2); perturb)
 end
 
 function logbondvolume(rsp::RigidSpringPotential{D}, color1=1, color2=1;
@@ -384,3 +388,165 @@ function _patchcovariances(rsp::RigidSpringPotential{D,F}, poly::Polyform, embed
     end
     return ((ks[i], seconds[i] / ks[i] - (means[i] / ks[i]) * (means[i] / ks[i])') for i in 1:n)
 end
+
+"""
+    HarmonicPotential
+
+A bond potential that is quadratic in the relative pose of the two binding sites.
+
+The energy is `V = qᵀ H q / 2`, averaged over the two orders of the sites.
+Here `H` is the bond Hessian and `q = (Δx, φ)` contains the position `Δx` and the rotation `φ` of site 2 relative to
+its bonded pose, in the frame of site 1.
+The rotation is linearized, so the energy is valid only for small rotations and has unphysical minima at rotations by
+`π`.
+"""
+struct HarmonicPotential{D,F,N,L} <: BondPotential
+    H::SMatrix{N,N,F,L}
+end
+
+"""
+    HarmonicPotential(H::AbstractMatrix; siteposes=nothing, symmetrize=false, rtol=√eps)
+
+Return the harmonic bond potential with the Hessian `H`.
+
+# Arguments
+
+- `H`: symmetric positive definite matrix in the coordinates `(Δx, φ)`, of size `3 x 3` in 2D and `6 x 6` in 3D.
+  The coordinates refer to the frame of binding site 1, unless `siteposes` is given.
+
+# Keyword Arguments
+
+- `siteposes`: tuple with the poses of binding sites 1 and 2 in the frames of their particles. If given, `(Δx, φ)` are
+  the displacement of the center of particle 2 and its rotation about this center, in the frame of particle 1, and `H`
+  is converted to the site frame.
+- `symmetrize`: replace `H` by its average over the two orders of the binding sites. If `false`, an `H` that depends
+  on the order is rejected.
+- `rtol`: relative tolerance of the symmetry checks.
+"""
+function HarmonicPotential(H::AbstractMatrix; siteposes=nothing, symmetrize=false,
+                           rtol=sqrt(eps(float(real(eltype(H))))))
+    N = LinearAlgebra.checksquare(H)
+    D = _posedimension(N)
+    F = float(real(eltype(H)))
+
+    Hreal = Matrix{F}(H)
+    isapprox(Hreal, Hreal'; rtol) || throw(ArgumentError("the bond Hessian is not symmetric"))
+    Hsym = (Hreal + Hreal') / 2
+    if !isnothing(siteposes)
+        T = _particletosite(Val(D), F, siteposes...)
+        Hsym = T' \ Hsym / T
+        Hsym = (Hsym + Hsym') / 2
+    end
+
+    J = _exchangejacobian(Val(D), F)
+    Hexchange = (Hsym + J' * Hsym * J) / 2
+    if !symmetrize && !isapprox(Hexchange, Hsym; rtol)
+        change = norm(Hexchange - Hsym) / norm(Hsym)
+        throw(ArgumentError("the bond Hessian depends on the order of the two binding sites, with a relative " *
+                            "deviation of $change from its average over both orders. Check that it is given for the " *
+                            "site origins in the frame of site 1, pass `siteposes` if it is given in the particle " *
+                            "frame, or pass `symmetrize=true`"))
+    end
+
+    isposdef(Symmetric(Hexchange)) || throw(ArgumentError("the bond Hessian is not positive definite"))
+    return HarmonicPotential{D,F,N,N * N}(SMatrix{N,N,F}(Hexchange))
+end
+
+"""
+    HarmonicPotential(potential; d, color1=1, color2=1, perturb=false, symmetrize=false)
+
+Return the harmonic bond potential with the Hessian of `potential` at the bonded pose.
+
+# Arguments
+
+- `potential`: bond potential or function `potential(pose1, pose2, color1, color2)`.
+
+# Keyword Arguments
+
+- `d`: spatial dimension of the bond.
+- `color1`, `color2`: colors of the two binding sites.
+- `perturb`: evaluate the Hessian a distance `√eps` away from the bonded pose, for potentials whose automatic
+  derivatives are not finite there.
+- `symmetrize`: replace the Hessian by its average over the two orders of the binding sites. If `false`, a Hessian
+  that depends on the order is rejected.
+"""
+function HarmonicPotential(potential; d, color1=1, color2=1, perturb=false, symmetrize=false)
+    H = _contacthessian(potential, color1, color2; d, perturb)
+    return HarmonicPotential(H; symmetrize)
+end
+
+function (hp::HarmonicPotential{D})(p1::Pose{D}, p2::Pose{D}, color1=1, color2=1) where {D}
+    q12 = _relativecoordinates(p1, p2)
+    q21 = _relativecoordinates(p2, p1)
+    return (dot(q12, hp.H, q12) + dot(q21, hp.H, q21)) / 4
+end
+
+"""
+    logbondvolume(hp::HarmonicPotential, color1=1, color2=1; d)
+
+Return the logarithm of the bond volume of `hp`, which is a Gaussian integral.
+
+# Arguments
+
+- `hp`: harmonic bond potential.
+- `color1`, `color2`: colors of the two binding sites, which do not affect the result.
+
+# Keyword Arguments
+
+- `d`: spatial dimension of the bond, which has to match that of `hp`.
+"""
+function logbondvolume(hp::HarmonicPotential{D,F,N}, color1=1, color2=1; d=D, perturb=false) where {D,F,N}
+    D == d || throw(ArgumentError("$(D)d bond potential asked for a $(d)d bond volume"))
+    return N / 2 * log(2π) - logdet(Symmetric(Matrix(hp.H))) / 2
+end
+
+function checkpotential(::HarmonicPotential{D}, rules::BindingRules, d::Integer) where {D}
+    D == d || throw(ArgumentError("$(D)d bond potential cannot describe $(d)d structures"))
+    return
+end
+
+# The spatial dimension in which a relative pose has `n` coordinates.
+function _posedimension(n)
+    n == 3 && return 2
+    n == 6 && return 3
+    return throw(ArgumentError("a bond Hessian is 3 x 3 in 2d or 6 x 6 in 3d, got $n x $n"))
+end
+
+# The coordinates `(Δx, φ)` of site 2 relative to its bonded pose, in the frame of site 1. They agree to first order
+# with the displacement `ξ` of `_bondposes`.
+function _relativecoordinates(p1::Pose{D}, p2::Pose{D}) where {D}
+    F = float(real(eltype(p1.x)))
+    Δx = p1.psi' * (p2.x - p1.x)
+    ΔR = p1.psi' * p2.psi * Roly.standard_rotation(F, Val(D))'
+    return vcat(Δx, _axialvector(ΔR))
+end
+
+# The rotation angles about the coordinate axes to first order, read off from the rotation matrix `R`.
+_axialvector(R::StaticMatrix{2,2}) = SVector(R[2, 1] - R[1, 2]) / 2
+_axialvector(R::StaticMatrix{3,3}) = SVector(R[3, 2] - R[2, 3], R[1, 3] - R[3, 1], R[2, 1] - R[1, 2]) / 2
+
+# The Jacobian at the bonded pose of the map from the coordinates of site 2 relative to site 1 to those of site 1
+# relative to site 2.
+function _exchangejacobian(::Val{D}, ::Type{F}) where {D,F}
+    exchange(ξ) = _relativecoordinates(reverse(_bondposes(Val(D), ξ))...)
+    return ForwardDiff.jacobian(exchange, zeros(F, D * (D + 1) ÷ 2))
+end
+
+# The Jacobian at the bonded pose of the map from the displacement and rotation of particle 2 about its center, in the
+# frame of particle 1, to the coordinates of site 2 relative to site 1.
+function _particletosite(::Val{D}, ::Type{F}, sitepose1, sitepose2) where {D,F}
+    site1 = _embedpose(Val(D), sitepose1)
+    site2 = _embedpose(Val(D), sitepose2)
+    bonded = site1 * Pose(zero(SVector{D,F}), Roly.standard_rotation(F, Val(D))) * inv(site2)
+
+    function sitecoordinates(ξ)
+        rot = D == 2 ? Angle2d{eltype(ξ)} : RotXYZ{eltype(ξ)}
+        displaced = Pose(SVector{D}(ξ[1:D]) + bonded.x, rot(ξ[(D + 1):end]...) * bonded.psi)
+        return _relativecoordinates(site1, displaced * site2)
+    end
+    return ForwardDiff.jacobian(sitecoordinates, zeros(F, D * (D + 1) ÷ 2))
+end
+
+_embedpose(::Val{D}, p::Pose{D}) where {D} = p
+_embedpose(::Val{3}, p::Pose{2}) = Pose{3}(p)
+_embedpose(::Val{D}, ::Pose{E}) where {D,E} = throw(ArgumentError("$(E)d site pose given for a $(D)d bond Hessian"))
