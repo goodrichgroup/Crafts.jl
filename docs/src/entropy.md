@@ -140,9 +140,24 @@ Let ``x_1, x_2`` be the positions of the two sites, ``R_1, R_2`` the rotation ma
 The coordinates are defined in the frame of site 1.
 
 - ``\Delta x = R_1^\mathsf{T} (x_2 - x_1)`` is the position of site 2.
-- ``\varphi = \sin(\theta) \, n`` describes the rotation ``R_1^\mathsf{T} R_2 R_\star^\mathsf{T}`` of site 2 from its bonded orientation, where ``\theta`` is the angle and the unit vector ``n`` the axis of this rotation. In two dimensions, ``\varphi = \sin\theta`` is a number.
+- ``\varphi`` contains the angles of the rotation of site 2 from its bonded orientation about the ``x``, ``y`` and ``z`` axes, to first order. In two dimensions, it is a single angle.
 
-To first order in the displacement, ``\varphi`` is equal to the rotation vector ``\theta n`` and to the angles by which the Laplace solvers rotate a particle, so ``H`` is the bond Hessian that these solvers use.
+The angles are read off from the rotation matrix ``\Delta R = R_1^\mathsf{T} R_2 R_\star^\mathsf{T}``, which is the identity at the bonded pose.
+In three dimensions,
+
+```math
+\varphi = \frac{1}{2} \left( \Delta R_{32} - \Delta R_{23} , \; \Delta R_{13} - \Delta R_{31} , \; \Delta R_{21} - \Delta R_{12} \right) ,
+```
+
+and in two dimensions ``\varphi = (\Delta R_{21} - \Delta R_{12}) / 2``.
+The Laplace solvers rotate a particle by the same angles to first order, so ``H`` is the bond Hessian that these solvers use.
+
+!!! warning
+    The linearized angles are valid only for small rotations.
+    For a rotation by a finite angle ``\theta`` about a fixed axis, the magnitude of ``\varphi`` is ``|\sin\theta|``, which decreases for ``\theta > \pi/2`` and vanishes at ``\theta = \pi``.
+    The energy therefore has unphysical minima where a site is rotated by ``\pi`` from its bonded orientation.
+    This does not affect the entropy solvers, which use only the Hessian at the bonded pose, but the potential should not be evaluated at large rotations, for example in a simulation.
+
 The matrix ``H`` has size ``3 \times 3`` in two and ``6 \times 6`` in three dimensions, with the translations first.
 
 ```jldoctest entropy
@@ -162,8 +177,34 @@ To first order, the exchange reverses the sign of ``\varphi`` in two dimensions,
 The entries of ``H`` that couple a coordinate that changes sign to one that does not must therefore vanish.
 The keyword `symmetrize=true` sets these entries to zero instead of throwing an error.
 
-The translation ``\Delta x`` refers to the origins of the binding sites.
-A Hessian that was determined for another reference point on the particles has to be transformed to these coordinates first.
+### Hessians in the particle frame
+
+By default, ``H`` refers to the frame of binding site 1 and to displacements of the origin of binding site 2, not to the particles.
+The ``x``-axis of a site points along the bond, out of the particle.
+A Hessian is often known in the particle frame instead, where ``\Delta x`` is the displacement of the center of particle 2 and ``\varphi`` its rotation about this center, both along the axes of particle 1.
+The two matrices differ, because the axes of a site are rotated relative to those of its particle, and because a rotation of particle 2 about its center also moves its binding site.
+
+The keyword `siteposes` converts such a Hessian to the site frame.
+It takes the poses of the two bonded sites in the frames of their particles, which Roly.jl stores in the particle species.
+For example, for a bond between site 1 of one unit square and site 3 of another:
+
+```jldoctest entropy
+julia> square = species(rules, 1);
+
+julia> siteposes = (bindingsite(square, 1).pose, bindingsite(square, 3).pose);
+
+julia> Hparticle = [100.0 0.0 -50.0; 0.0 100.0 0.0; -50.0 0.0 27.0];
+
+julia> converted = HarmonicPotential(Hparticle; siteposes);
+
+julia> converted.H ≈ harmonic.H
+true
+```
+
+In the particle frame, the translation and the rotation are coupled, while in the site frame this bond is the diagonal Hessian from above.
+The converted potential describes this pair of sites, and every other pair for which the bond has the same Hessian in the site frame.
+
+### Hessians of other potentials
 
 A harmonic bond can also be constructed from any other bond potential in `d` dimensions, whose Hessian at the bonded pose is computed by automatic differentiation.
 The Laplace solvers give the same result for both potentials.

@@ -57,6 +57,32 @@
         @test HarmonicPotential(generic; d=3).H ≈ hp.H
     end
 
+    # The Hessian of a dimer in the displacement of its second particle is the bond Hessian in the particle frame.
+    @testset "particle frame in $(D)d" for (D, rules, spring) in ((2, ring, spring2d), (3, hexagon, spring3d))
+        n = dtot(D)
+        system = AssemblySystem(rules, EntropyModel(TreeLike(); embed3d=D == 3); maxsize=2, verbose=false)
+        dimers = filter(s -> nparticles(s) == 2, structures(system))
+        @test !isempty(dimers)
+
+        for dimer in dimers
+            (p1, s1), (p2, s2) = only(bonds(dimer))
+            sitepose(p, s) = bindingsite(species(rules, dimer.particles[p].speciesindex), s).pose
+            siteposes = (sitepose(p1, s1), sitepose(p2, s2))
+
+            # `hessian` uses the axes of the lab frame, which are rotated here to those of the first particle.
+            block = (n * (p2 - 1) + 1):(n * p2)
+            R = D == 3 ? Pose{3}(dimer.particles[p1].pose).psi : dimer.particles[p1].pose.psi
+            B = D == 3 ? cat(R, R; dims=(1, 2)) : cat(R, 1; dims=(1, 2))
+            H = B' * hessian(spring, dimer; embed3d=D == 3)[block, block] * B
+
+            Hsite = HarmonicPotential(spring; d=D).H
+            @test !(H ≈ Hsite)
+            @test HarmonicPotential(H; siteposes).H ≈ Hsite rtol = 1e-8
+        end
+        @test_throws ArgumentError HarmonicPotential(exchangesymmetric(3);
+                                                     siteposes=(randpose(Val(3)), randpose(Val(3))))
+    end
+
     # Laplace's method gives the same result for a potential and for the harmonic bond with its Hessian.
     # `RigidSpringPotential` has closed forms for `TreeLike` and `MeanField`, which this also compares with the
     # expansion.

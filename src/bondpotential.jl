@@ -397,27 +397,34 @@ A bond potential that is quadratic in the relative pose of the two binding sites
 The energy is `V = qᵀ H q / 2`, averaged over the two orders of the sites.
 Here `H` is the bond Hessian and `q = (Δx, φ)` contains the position `Δx` and the rotation `φ` of site 2 relative to
 its bonded pose, in the frame of site 1.
+The rotation is linearized, so the energy is valid only for small rotations and has unphysical minima at rotations by
+`π`.
 """
 struct HarmonicPotential{D,F,N,L} <: BondPotential
     H::SMatrix{N,N,F,L}
 end
 
 """
-    HarmonicPotential(H::AbstractMatrix; symmetrize=false, rtol=√eps)
+    HarmonicPotential(H::AbstractMatrix; siteposes=nothing, symmetrize=false, rtol=√eps)
 
 Return the harmonic bond potential with the Hessian `H`.
 
 # Arguments
 
 - `H`: symmetric positive definite matrix in the coordinates `(Δx, φ)`, of size `3 x 3` in 2D and `6 x 6` in 3D.
+  The coordinates refer to the frame of binding site 1, unless `siteposes` is given.
 
 # Keyword Arguments
 
+- `siteposes`: tuple with the poses of binding sites 1 and 2 in the frames of their particles. If given, `(Δx, φ)` are
+  the displacement of the center of particle 2 and its rotation about this center, in the frame of particle 1, and `H`
+  is converted to the site frame.
 - `symmetrize`: replace `H` by its average over the two orders of the binding sites. If `false`, an `H` that depends
   on the order is rejected.
 - `rtol`: relative tolerance of the symmetry checks.
 """
-function HarmonicPotential(H::AbstractMatrix; symmetrize=false, rtol=sqrt(eps(float(real(eltype(H))))))
+function HarmonicPotential(H::AbstractMatrix; siteposes=nothing, symmetrize=false,
+                           rtol=sqrt(eps(float(real(eltype(H))))))
     N = LinearAlgebra.checksquare(H)
     D = _posedimension(N)
     F = float(real(eltype(H)))
@@ -425,6 +432,11 @@ function HarmonicPotential(H::AbstractMatrix; symmetrize=false, rtol=sqrt(eps(fl
     Hreal = Matrix{F}(H)
     isapprox(Hreal, Hreal'; rtol) || throw(ArgumentError("the bond Hessian is not symmetric"))
     Hsym = (Hreal + Hreal') / 2
+    if !isnothing(siteposes)
+        T = _particletosite(Val(D), F, siteposes...)
+        Hsym = T' \ Hsym / T
+        Hsym = (Hsym + Hsym') / 2
+    end
 
     J = _exchangejacobian(Val(D), F)
     Hexchange = (Hsym + J' * Hsym * J) / 2
@@ -432,7 +444,8 @@ function HarmonicPotential(H::AbstractMatrix; symmetrize=false, rtol=sqrt(eps(fl
         change = norm(Hexchange - Hsym) / norm(Hsym)
         throw(ArgumentError("the bond Hessian depends on the order of the two binding sites, with a relative " *
                             "deviation of $change from its average over both orders. Check that it is given for the " *
-                            "site origins in the frame of site 1, or pass `symmetrize=true`"))
+                            "site origins in the frame of site 1, pass `siteposes` if it is given in the particle " *
+                            "frame, or pass `symmetrize=true`"))
     end
 
     isposdef(Symmetric(Hexchange)) || throw(ArgumentError("the bond Hessian is not positive definite"))
@@ -508,7 +521,7 @@ function _relativecoordinates(p1::Pose{D}, p2::Pose{D}) where {D}
     return vcat(Δx, _axialvector(ΔR))
 end
 
-# The vector `n sin(θ)` of a rotation by the angle `θ` about the unit vector `n`, and `sin(θ)` in 2D.
+# The rotation angles about the coordinate axes to first order, read off from the rotation matrix `R`.
 _axialvector(R::StaticMatrix{2,2}) = SVector(R[2, 1] - R[1, 2]) / 2
 _axialvector(R::StaticMatrix{3,3}) = SVector(R[3, 2] - R[2, 3], R[1, 3] - R[3, 1], R[2, 1] - R[1, 2]) / 2
 
@@ -518,3 +531,22 @@ function _exchangejacobian(::Val{D}, ::Type{F}) where {D,F}
     exchange(ξ) = _relativecoordinates(reverse(_bondposes(Val(D), ξ))...)
     return ForwardDiff.jacobian(exchange, zeros(F, D * (D + 1) ÷ 2))
 end
+
+# The Jacobian at the bonded pose of the map from the displacement and rotation of particle 2 about its center, in the
+# frame of particle 1, to the coordinates of site 2 relative to site 1.
+function _particletosite(::Val{D}, ::Type{F}, sitepose1, sitepose2) where {D,F}
+    site1 = _embedpose(Val(D), sitepose1)
+    site2 = _embedpose(Val(D), sitepose2)
+    bonded = site1 * Pose(zero(SVector{D,F}), Roly.standard_rotation(F, Val(D))) * inv(site2)
+
+    function sitecoordinates(ξ)
+        rot = D == 2 ? Angle2d{eltype(ξ)} : RotXYZ{eltype(ξ)}
+        displaced = Pose(SVector{D}(ξ[1:D]) + bonded.x, rot(ξ[(D + 1):end]...) * bonded.psi)
+        return _relativecoordinates(site1, displaced * site2)
+    end
+    return ForwardDiff.jacobian(sitecoordinates, zeros(F, D * (D + 1) ÷ 2))
+end
+
+_embedpose(::Val{D}, p::Pose{D}) where {D} = p
+_embedpose(::Val{3}, p::Pose{2}) = Pose{3}(p)
+_embedpose(::Val{D}, ::Pose{E}) where {D,E} = throw(ArgumentError("$(E)d site pose given for a $(D)d bond Hessian"))
