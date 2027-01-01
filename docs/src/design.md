@@ -21,6 +21,7 @@ Pkg.add(["Convex", "Clarabel"])
 
 The design functions become available once Convex.jl is loaded, and each of them takes the solver as the keyword `optimizer`.
 [`maxyielddesign`](@ref) and [`minenergydesign`](@ref) also require `maxdensity`, an upper bound on the total particle density.
+Both throw an error if the solver does not find parameters that satisfy all bounds.
 
 ## Maximizing the yield within an energy budget
 
