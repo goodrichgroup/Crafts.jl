@@ -229,4 +229,28 @@
         @test mask == [true, true, false, true, false, false]
         @test newidxs == [3]
     end
+
+    @testset "many structures" begin
+        # the addressable 4x4 square has 11506 structures
+        at(i, j) = 4 * (j - 1) + i
+        rows = [[[at(i, j), 1, at(i + 1, j), 3] for i in 1:3 for j in 1:4];
+                [[at(i, j), 2, at(i, j + 1), 4] for i in 1:4 for j in 1:3]]
+        asys = AssemblySystem(BindingRules(rows, UnitSquare), EntropyModel(TreeLike()); verbose=false)
+        target = nstructures(asys)
+        for (ξ, minyield) in
+            ((first(minenergydesign(asys, target; minyield=0.9, maxdensity=0.01, optimizer=Clarabel.Optimizer)), 0.9),
+             (first(maxyielddesign(asys, target; energy_budget=9.2, maxdensity=0.01, optimizer=Clarabel.Optimizer)),
+              0.9))
+            @test yields(asys, ξ)[target] > minyield - 1e-3
+            @test sum(particledensities(asys, ξ)) < 0.01 * (1 + 1e-3)
+        end
+    end
+
+    @testset "incomplete lists" begin
+        # a row of squares can have any length, and only the monomer is designable
+        row = AssemblySystem(BindingRules([1 1 1 3], UnitSquare), EntropyModel(TreeLike()); maxsize=3, verbose=false)
+        @test isdesignable(row, 2; optimizer=opt) === false
+        @test isdesignable(row, 3; optimizer=opt) === missing
+        @test isdesignable(compositionmatrix(row), 3; optimizer=opt) === true
+    end
 end
