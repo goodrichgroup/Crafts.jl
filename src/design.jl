@@ -25,6 +25,8 @@ function lineardesign end
 
 Return `true` if there exists a choice of parameters that leads to 100% yield for the structures with indices `idxs`.
 
+Return `missing` if no listed structure of `asys` rules this out, but the list is incomplete, see [`iscomplete`](@ref).
+
 Runs [`lineardesign`](@ref) and asks whether its residual, the largest excess free energy left among
 the non-targets, sits below `-atol`. A non-target within `atol` cannot be suppressed relative
 to the targets, so the targets are designable exactly when none is.
@@ -100,7 +102,12 @@ end
 function minenergydesign(asys::AssemblySystem, idxs; kwargs...)
     return minenergydesign(compositionmatrix(asys), idxs; omegas=partitionfunctions(asys), kwargs...)
 end
-isdesignable(asys::AssemblySystem, idxs; kwargs...) = isdesignable(compositionmatrix(asys), idxs; kwargs...)
+
+# An incomplete list can prove that a target is not designable, but not that it is
+function isdesignable(asys::AssemblySystem, idxs; kwargs...)
+    designable = isdesignable(compositionmatrix(asys), idxs; kwargs...)
+    return designable && !iscomplete(asys) ? missing : designable
+end
 
 # Drops structures that contain bonds or particles absent from the targets, since no choice of
 # parameters can suppress them relative to the targets.

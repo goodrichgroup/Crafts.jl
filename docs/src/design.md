@@ -93,3 +93,4 @@ If every other structure lies strictly below, scaling up the parameters drives t
 When this is impossible, the target is not designable.
 With `refine=true`, `lineardesign` then returns the smallest designable set of structures that contains the target.
 [`isdesignable`](@ref) returns whether a target is designable.
+If the list of structures is incomplete, it can show that a target is not designable, but not that it is, and the result is `missing` in the second case.

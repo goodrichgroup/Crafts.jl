@@ -245,4 +245,12 @@
             @test sum(particledensities(asys, ξ)) < 0.01 * (1 + 1e-3)
         end
     end
+
+    @testset "incomplete lists" begin
+        # a row of squares can have any length, and only the monomer is designable
+        row = AssemblySystem(BindingRules([1 1 1 3], UnitSquare), EntropyModel(TreeLike()); maxsize=3, verbose=false)
+        @test isdesignable(row, 2; optimizer=opt) === false
+        @test isdesignable(row, 3; optimizer=opt) === missing
+        @test isdesignable(compositionmatrix(row), 3; optimizer=opt) === true
+    end
 end
