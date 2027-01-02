@@ -175,4 +175,32 @@
     _, usρ0 = simulate_kinetics(net, ξϕ; T=50.0, initial_densities=[2ϕs; 0.0])
     @test usρ0[:, end] ≈ densities(asys, topotentials(asys, 2ϕs, εs)) rtol = 1e-6
     @test !isapprox(usρ0[:, end], densities(asys, ξϕ); rtol=1e-3)
+
+    # Labels that do not change how particles bind cannot change the kinetics. Structures with labels have lower
+    # symmetry, so this fails if reactions of symmetric structures are counted incorrectly.
+    model3d = EntropyModel(TreeLike(); embed3d=true)
+    ts3d = [0.0, 0.1, 1.0, 10.0, 100.0, 1000.0]
+    function kinetics_by_size(rules, ϕs, ε; fwdkernel)
+        a = AssemblySystem(rules, model3d; verbose=false)
+        _, ρs = simulate_kinetics(ReactionNetwork(a; fwdkernel), ϕs, fill(ε, nbonds(a)); T=last(ts3d), saveat=ts3d,
+                                  reltol=1e-10, abstol=1e-14)
+        sizes = nparticles.(structures(a))
+        return reduce(vcat, [sum(ρs[sizes .== n, :]; dims=1) for n in 1:maximum(sizes)])
+    end
+
+    # one species that forms closed rings of four squares, with q labels
+    ringrules(q) = BindingRules(reduce(vcat, [[a 1 b 4] for a in 1:q for b in 1:q]), fill(UnitSquare, q))
+    # a square with four equivalent sites, or with four different sites that bind in the same way
+    equivalentsites = BindingRules([1 1 2 1], [SymmetricUnitSquare, UnitSquare])
+    differentsites = BindingRules([1 1 2 1; 1 2 2 1; 1 3 2 1; 1 4 2 1], [UnitSquare, UnitSquare])
+
+    for fwdkernel in (Returns(1.0), smoluchowskirate, orientedbindingrate)
+        ring = kinetics_by_size(ringrules(1), [0.1], 6.0; fwdkernel)
+        for q in (2, 3)
+            @test kinetics_by_size(ringrules(q), fill(0.1 / q, q), 6.0; fwdkernel) ≈ ring rtol = 1e-7
+        end
+
+        star = kinetics_by_size(equivalentsites, [0.02, 0.1], 4.0; fwdkernel)
+        @test kinetics_by_size(differentsites, [0.02, 0.1], 4.0; fwdkernel) ≈ star rtol = 1e-7
+    end
 end;

@@ -89,6 +89,46 @@ The backward kernel defaults to the forward one, so the network remains in detai
 Rates must be finite and nonnegative, and a rate of zero deactivates a reaction.
 The kernels can also be passed to the constructor, as `ReactionNetwork(asys; fwdkernel, bwdkernel)`.
 
+### Symmetric structures
+
+A kernel gives the rate for a single way to combine the two reactants.
+The number of ways depends on the symmetry of the structures, and `rate!` accounts for it by multiplying the forward and the backward rate of every reaction with the statistical factor
+
+```math
+\frac{\sigma_i \sigma_j}{\sigma_k} ,
+```
+
+where ``\sigma_s`` is the symmetry number of structure ``s``, the number of rotations that map it onto itself.
+The factor is 1 if none of the three structures is symmetric.
+
+As an example, a single species of squares can form a closed ring of four, which has the symmetry number 4.
+
+```jldoctest kin
+julia> rings = AssemblySystem(BindingRules([1 1 1 4], [UnitSquare]), EntropyModel(TreeLike(); embed3d=true));
+
+julia> symmetrynumber.(structures(rings))
+4-element Vector{Int64}:
+ 1
+ 1
+ 1
+ 4
+
+julia> ringnet = ReactionNetwork(rings);
+
+julia> monomertrimer = findall(rxn -> minmax(rxn[1], rxn[2]) == (1, 3), reactions(ringnet));
+
+julia> fwdrates(ringnet)[monomertrimer]
+4-element Vector{Float64}:
+ 0.25
+ 0.25
+ 0.25
+ 0.25
+```
+
+The network contains one reaction between monomer and trimer for each of the four squares that can leave the ring.
+In the forward direction these four reactions are the same event, since a trimer has a single gap for the fourth square, and their rates add up to 1.
+In the backward direction the factor cancels the symmetry number in the equilibrium density of the ring, so each of the four squares leaves at the same rate as from a structure without symmetry.
+
 ## Diffusion-limited rates
 
 The default rates set the time scale arbitrarily.
