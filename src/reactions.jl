@@ -240,12 +240,16 @@ end
 """
     rate!(net::ReactionNetwork; fwdkernel=Returns(1.0), bwdkernel=fwdkernel)
 
-Set the rates of the reactions of `net` in place. The kernels should take a [`Reaction`](@ref)
+Set the rates of the reactions `i + j ⟷ k` of `net` in place. The kernels give the rate for a single way to combine the
+two reactants. Both rates are multiplied by the statistical factor `σᵢ σⱼ / σₖ`, where `σ` is the symmetry number of a
+structure, so the kernels should not account for symmetry. The kernels should take a [`Reaction`](@ref)
 and return a finite, non-negative rate; anything else is rejected here rather than downstream, where a
 bad rate is mostly silent. A negative one yields a plausible-looking stability matrix and a `DomainError`
 from the kinetics, and a `NaN` reports itself as a detailed-balance violation, since `NaN != NaN`.
 """
 function rate!(net::ReactionNetwork; fwdkernel=Returns(1.0), bwdkernel=fwdkernel)
+    σs = symmetrynumber.(structures(net.assemblysystem))
+
     for r in eachindex(net._reactions)
         rxn = Reaction(net, r)
         kfwd, kbwd = fwdkernel(rxn), bwdkernel(rxn)
@@ -255,8 +259,13 @@ function rate!(net::ReactionNetwork; fwdkernel=Returns(1.0), bwdkernel=fwdkernel
         isfinite(kbwd) && kbwd >= 0 ||
             throw(ArgumentError("`bwdkernel` gave $kbwd for $rxn; rates must be finite and non-negative"))
 
-        net._fwdrates[r] = kfwd
-        net._bwdrates[r] = kbwd
+        # A product with symmetry number σₖ lists equivalent cuts separately although they are the same way to form it,
+        # and the equivalent sites of a symmetric reactant are listed only once.
+        i, j, k = indices(rxn)
+        statfactor = σs[i] * σs[j] / σs[k]
+
+        net._fwdrates[r] = statfactor * kfwd
+        net._bwdrates[r] = statfactor * kbwd
         net.active[r] = kfwd != 0 || kbwd != 0
     end
     return net

@@ -92,4 +92,25 @@
         @test fwdrates(ReactionNetwork(quiet; fwdkernel=kernel)) ==
               fwdrates(ReactionNetwork(embedded; fwdkernel=kernel))
     end
+
+    # The rate constants of all reactions i + j ⟷ k add up to the number of ways in which i and j can form k,
+    # which is halved for identical reactants because ρᵢ² counts every pair twice
+    function ways(rules, n1, n2)
+        net = ReactionNetwork(AssemblySystem(rules, EntropyModel(TreeLike()); verbose=false))
+        rs = filter(r -> sort(collect(nparticles.(reactants(net[r])))) == [n1, n2], 1:nreactions(net))
+        return sum(fwdrates(net)[rs]), sum(bwdrates(net)[rs])
+    end
+
+    # one species that forms closed rings of four squares
+    ringrules = BindingRules([1 1 1 4], [UnitSquare])
+    @test all(ways(ringrules, 1, 1) .≈ 1)     # either particle can use its first site
+    @test all(ways(ringrules, 1, 2) .≈ 2)     # the particle binds to either end of the dimer
+    @test all(ways(ringrules, 1, 3) .≈ 1)     # the particle fills the only gap
+    @test all(ways(ringrules, 2, 2) .≈ 1 / 2) # two dimers close the ring in one way
+
+    # dimers of particles with one site that binds to itself
+    @test all(ways(BindingRules([1 1 1 1], [UnitSquare]), 1, 1) .≈ 1 / 2)
+
+    # a square with four equivalent sites offers all of them to its first partner
+    @test all(ways(BindingRules([1 1 2 1], [SymmetricUnitSquare, UnitSquare]), 1, 1) .≈ 4)
 end;
